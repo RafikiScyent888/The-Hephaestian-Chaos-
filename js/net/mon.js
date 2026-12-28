@@ -8,6 +8,7 @@
      both ways or one; an ordinary switch port only the switch's own spanning-tree and LLDP frames. To the screen, or to a file. */
 import * as SV from "./svc.js";
 import { snmpKey, spanDest, portUp, LEVELS3, snmpEngineId } from "./swcli.js";
+import { swPort, cablePortOf } from "./sim.js";   /* The Hephaestian Chaos: any switch's port names */
 
 const pad = function (s, n) { s = String(s); return s + (s.length < n ? " ".repeat(n - s.length) : ""); };
 const hash = function (s) { let h = 2166136261; s = String(s); for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619) >>> 0; } return h; };
@@ -176,7 +177,7 @@ export function heard(sim, id, nic) {
   const x = sim.d[id], f = x.ifaces.find(function (q) { return q.name === nic; }); if (!f) return null;
   const c = sim.cableAt(id, f.port); if (!c || !sim.cableUp(c)) return { link: false, frames: [] };
   const far = c.a.dev === id ? c.b : c.a, fd = sim.d[far.dev]; if (!fd || fd.kind !== "mswitch") return { link: true, frames: [] };
-  const n = "GigabitEthernet0/" + far.port.replace(/^SFP(\d)$/, function (m, d) { return String(24 + +d); }), sw = fd.sw;
+  const n = swPort(far.port), sw = fd.sw;   /* The Hephaestian Chaos: any switch's port names */
   const view = Object.assign({}, sw, { links: sim.switchLinks(far.dev) }); if (sw.ports[n] && sw.ports[n].shutdown) return { link: false, frames: [] };
   const M = spanDest(sw, n);
   if (!M) return { link: true, sw: far.dev, port: n, frames: [{ kind: "stp", sw: far.dev }, { kind: "lldp", sw: far.dev, port: n }] };
@@ -185,7 +186,7 @@ export function heard(sim, id, nic) {
   if (M.vlans.length) Object.keys(sw.ports).forEach(function (pn) { const P = sw.ports[pn]; if (P.mode !== "trunk" && M.vlans.indexOf(P.access || 1) >= 0 && portUp(view, pn)) { const d = deviceOn(sim, far.dev, pn); if (d) srcs.push({ dev: d, dir: "both" }); } });
   return { link: true, sw: far.dev, port: n, span: M.id, frames: srcs.map(function (s) { return { kind: "host", dev: s.dev, dir: s.dir }; }) };
 }
-function deviceOn(sim, sw, ifc) { const port = ifc.replace(/^GigabitEthernet0\//, ""), p = +port > 24 ? "SFP" + (+port - 24) : port, c = sim.cableAt(sw, p); if (!c) return null; const v = sim.panelEnd && sim.panelEnd(c) ? sim.viaPanel(c) : c; if (!v) return null; const far = v.a.dev === sw ? v.b : v.a; return far.dev; }
+function deviceOn(sim, sw, ifc) { const p = cablePortOf(sim.d[sw].sw, ifc), c = sim.cableAt(sw, p); if (!c) return null; const v = sim.panelEnd && sim.panelEnd(c) ? sim.viaPanel(c) : c; if (!v) return null; const far = v.a.dev === sw ? v.b : v.a; return far.dev; }
 /* a computer's traffic for a few seconds: its own (out) and to it (in); the same every time for the same computer */
 function hostPackets(sim, dev) {
   const a = sim.addr(dev); if (!a || !a.ip) return [];

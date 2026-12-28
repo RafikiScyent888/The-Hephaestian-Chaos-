@@ -28,7 +28,8 @@ A static site (no build step; GitHub Pages serves `main`).
 
 - `#/`: the CIO's chair (`js/panes/cio.js`).
 - `#/building/2`: Building 2 (`b2.js`).
-- `#/device/<id>`: one device (`device.js`).
+- `#/device/<id>`: one device (`device.js`), the 41 closet switches among them (`i07s1` is IDF-07's switch 1).
+- `#/idf/<NN>`: one of Building 2's closets, its switches and every port in use (`idf.js`).
 - `#/soc`: security operations (`soc.js`).
 - `#/vulns`: the register, with filters `?status=&sev=&b=&cls=&q=&n=` (`vulns.js`).
 - `#/vulns/<id>`: one finding.
@@ -73,16 +74,52 @@ Shown to the owner in the preview and kept (the owner, 28 December 2026: "Keep t
   - kd-infra-01 gives time and takes the logs.
   - Strongroom PAM is at 10.20.110.40.
   - SSH to the edge router only from the management networks.
-- The IDFs and the production floor are drawn dashed, for the next slice.
-- The distribution switch will need more fibre ports. A new model name is to be chosen with the owner.
+- The distribution switch is the MSW-4800F (named with the owner, 28 December 2026).
+
+### Slice 2: the twelve closets and the production floor (28 December 2026)
+
+The owner: "Start slice 2 now". Read-only, like slice 1. Named with the owner that day, each searched: **MSW-4800F** (the distribution
+switch, mostly fibre: 48 SFP+ and 4 copper) and **MSW-2900P** (48 PoE+ ports and 4 SFP+, layer 3: the switch that replaced the
+MSW-1100s). `js/kd/b2idf.js` holds the closets' records (every switch and what's on each port); `b2net.js` types each switch's
+configuration into the engine (`closetLines`), so every command line shows it.
+
+The design choices made here (shown to the owner in the slice 2 preview; change any with the owner's word):
+- IDF-01 to IDF-06 are the production floor, one per line (4 switches each, IDF-06 3): switch 1 has the line's 4 controllers (CTL-420),
+  its operator panels (HMI-700), its 4 Linewright MES terminals (RVM-PC-0001 to 0024) and 4 access points; switch 2 its 20 cameras
+  (two PTZ), its door controller and its NVR; the rest 30 floor-office desks (VLAN 40), no desk phones.
+- IDF-07 to IDF-12 are the office block, 3 switches each: finance (VLAN 60, 60 desks), HR and executives (61 and 63, 40 and 30),
+  Kedalion IT's own desks (62, 60, named KD-IT-PC-001 to 060), engineering (64, 90), customer care west and east (65, 100 each).
+  Desk phones (KD-210, VLAN 70, voice VLAN on the desk's port, the computer behind the phone) for finance, HR, executives and IT
+  only (190); the rest use softphones. Switch 3 holds the outdoor cameras (B2-CAM-121 to 213), 5 printers, the doors, NVR-7 and
+  NVR-8, and 4 access points. 624 Rivermark computers are wired; the other 576 are laptops on the wireless or off the site.
+- Every closet switch has its own fibre run (1000BASE-SX at both ends, OM3, 40 to 149 m) to the distribution switch (Te0/1 to 41).
+- The five MSW-1100s still in service (the register's: switch 1 in IDF-07 to IDF-11) have 10/100 ports, no PoE (their desk phones
+  have power adapters), and no port security, BPDU guard or DHCP snooping: the register's open "sw-edge" finding. Every MSW-2900P
+  has port security (1 address, 3 with a phone, violation restrict) and BPDU guard on every port in use, and DHCP snooping on its
+  desk and voice VLANs (uplink trusted). Every unused port is in VLAN 998 and shut. Telnet, SNMP and HTTP are off on all 41.
+- Access points (AP-310) are in VLAN 10 and tunnel to the wireless controller (AC-5200) on the distribution switch's Gi0/4, so the
+  wireless VLANs (31, 41, 80) never cross a closet trunk. The phone system (PX-3200) is on Gi0/3. The production firewall's two
+  networks are on Gi0/1 and Gi0/2.
+- The production firewall's rules: the floor (VLAN 30) reaches only the MES server (10.20.123.20, HTTPS) and kd-infra-01's time;
+  the floor's wireless (31) only the MES server; the office reaches the controllers only from the MES server, on Modbus (TCP 502).
+  Everything else from the floor is denied and logged.
+- Badge readers (B2-RDR-01 to 36) are wired to their door controllers (Wiegand), not on the network: doors 1 to 8 have 3, the rest 2.
+- MAC addresses are locally administered and made from the closet, switch and port.
+
+The engine gained (each marked "The Hephaestian Chaos"; E4 behaves as before without a layout): per-switch port layouts (FastEthernet,
+GigabitEthernet, TenGigabitEthernet), SFP+ slots and their rates, the voice VLAN, `show power inline`, devices plugged into a port
+without a cable of their own (`attached`: link up, the MAC table, LLDP, PoE, port security, DHCP snooping's bindings), a ping
+answered by such a device when the path to its VLAN works (a Windows desk computer doesn't answer), the port-security total, each
+switch's own serial number, and a firewall rule's `log` kept as typed.
 
 ### 3D models
 
 - `js/kd/view3d.js` draws E4's models (`assets/models/`) with three.js (`assets/three`, MIT).
   - The layer 3 switch has its SFP+ cords in aqua. Also drawn: the firewall, the business router and the rack server.
   - A lit port has a live link.
-- Photographs still needed for this slice: the MDF racks and IDF cabinets, the UPS and PDUs, and the console server. E4's models
-  stand in until then.
+- Photographs still needed: the MDF racks and IDF cabinets, the UPS and PDUs, and the console server (slice 1); an old 10/100 access
+  switch, a 48-port PoE access switch, a mostly-fibre switch, a PLC and an HMI (slice 2). E4's models stand in until then: the
+  MSW-4800F, MSW-2900P and MSW-1100 pages show the MSW-3900X with every light dark, and say it is a stand-in.
 
 ## The engine (`js/net/`)
 
@@ -100,11 +137,15 @@ Without those settings the engine behaves exactly as E4's.
 `bash verify/all.sh` runs every check. It needs Node, Playwright and Chromium, and runs one browser check at a time. Each check was
 shown to fail on a planted fault first.
 
-- `node --test tests/*.test.js` (58 tests)
+- `node --test tests/*.test.js` (94 tests)
   - Building 2's network: 11 rules, 12 plants.
+  - The closets (`tests/b2idf.test.js`): 14 rules asked of the running switches (the register's 41 switches and their models, every
+    uplink up at 1 Gb/s, each trunk's VLANs, production VLANs only where they belong, the old switches' open finding and the new
+    ones' port security and BPDU guard, every register asset on the port the switch says, PoE classes and budgets, phones on the
+    voice VLAN, spanning tree's roots, DHCP snooping, pings, the production firewall's rules, the counts); 20 plants.
   - The register: CVSS against published scores, Roundup's floating-point cases, its rules, 15 plants.
-  - The command lines: every suggested command answers on its device, and every change is refused with the device left byte for
-    byte as it was; 5 plants.
+  - The command lines: every suggested command answers on its device (a few are meant to be refused, such as `show power inline`
+    on an MSW-1100, and must be), and every change is refused with the device left byte for byte as it was; 6 plants.
   - Run `tests/*.test.js`, never `node --test tests/`.
 - `node verify/objectives.mjs [--plant]`: every tag is an exam, domain and item exactly as the saved doc copy writes them; 7 plants.
 - `node verify/drive.mjs [--plants | --plant=NAME]` drives the lab in a browser:
@@ -116,7 +157,9 @@ shown to fail on a planted fault first.
   - the register's filters, search, Clear, Show more, a finding's page, Back;
   - Tab to a device in the diagram, Enter opens it, its heading is focused;
   - Easier reading kept across panes and reloads.
-  - 10 plants, each changing one served file; also, on every pane and the not-found ones, no link in running text set against
+  - the closets: the diagram's two closet boxes, the closets' table, a closet's switches and ports, a closet switch's command line,
+    power and stand-in model, an MSW-1100 refusing `show power inline`, a finding linked to its switch.
+  - 15 plants, each changing one served file; also, on every pane and the not-found ones, no link in running text set against
     punctuation.
 - The program's page checkers, the same as the sim repos'. They were changed here to keep a pane's `#` in the address (the sim repos
   encode it):
@@ -150,5 +193,10 @@ Faults found by the checks and fixed before going live:
   against punctuation: `verify/drive.mjs` checks every pane, with a plant (`link-against-stop`).
   A filled focus style (dark on yellow) was tried first and dropped: its edges blend with the panel where a link's box falls on a
   fractional pixel, which the checker reads as ground.
+- slice 2: a link one space from its words (the production lines' "Line 2 IDF-02") had its ring over the space, which is part of
+  the words' text box (1.21:1). Such a label and its link sit in a flex row with a gap (`ul.lines li`, `dd.lk`): there, and in the
+  same pattern on a finding's "Plugged into" and a closet switch's "Where"; a link that ended a sentence on a closet's page is its
+  own `p.cta`. Building 2's focusable listing of the production firewall's rules had a paragraph flush under it, touched by its ring
+  (1.16:1): whatever follows a `pre.cfg` starts 14px below it.
 
 The local server used while building was `python3 -m http.server` on 127.0.0.1. The checks serve the repository themselves.

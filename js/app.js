@@ -2,6 +2,7 @@
      #/                 the CIO's chair
      #/building/2       Building 2's network
      #/device/<id>      one device, its command line and its model
+     #/idf/<NN>         one of Building 2's closets: its switches and what's plugged into each port
      #/soc              security operations
      #/vulns[?filters]  the vulnerability register
      #/vulns/<id>       one finding
@@ -9,6 +10,7 @@
 import * as CIO from "./panes/cio.js";
 import * as B2 from "./panes/b2.js";
 import * as DEV from "./panes/device.js";
+import * as IDF from "./panes/idf.js";
 import * as SOC from "./panes/soc.js";
 import * as VUL from "./panes/vulns.js";
 import { makeB2Sim } from "./kd/b2net.js";
@@ -43,7 +45,8 @@ function show(opts) {
     if (!p.length) { app.innerHTML = CIO.render(); crumbs([["The CIO&rsquo;s chair"]]); }
     else if (p[0] === "building" && p[1] === "2") { app.innerHTML = B2.render(sim()); crumbs([CHAIR, ["Building 2"]]); title = "Building 2"; which = "b2"; }
     else if (p[0] === "building") { app.innerHTML = notYet(p[1]); crumbs([CHAIR, ["Building " + esc(p[1] || "")]]); title = "Building " + (p[1] || ""); }
-    else if (p[0] === "device" && p[1]) { const s = sim(); app.innerHTML = DEV.render(s, p[1]); DEV.mount(app, s, p[1]); crumbs([CHAIR, ["Building 2", "#/building/2"], [esc(DEV.title(s, p[1]))]]); title = DEV.title(s, p[1]); which = "b2"; }
+    else if (p[0] === "device" && p[1]) { const s = sim(), c = s.d[p[1]] && s.d[p[1]].closet; app.innerHTML = DEV.render(s, p[1]); DEV.mount(app, s, p[1]); crumbs([CHAIR, ["Building 2", "#/building/2"]].concat(c ? [[esc(c.name), "#/idf/" + String(c.n).padStart(2, "0")]] : [], [[esc(DEV.title(s, p[1]))]])); title = DEV.title(s, p[1]); which = "b2"; }
+    else if (p[0] === "idf" && p[1]) { app.innerHTML = IDF.render(sim(), p[1]); crumbs([CHAIR, ["Building 2", "#/building/2"], [esc(IDF.title(p[1]))]]); title = IDF.title(p[1]); which = "b2"; }
     else if (p[0] === "soc") { app.innerHTML = SOC.render(); crumbs([CHAIR, ["Security operations"]]); title = "Security operations"; which = "soc"; }
     else if (p[0] === "vulns" && p[1]) { app.innerHTML = VUL.renderOne(p[1]); crumbs([CHAIR, ["Vulnerability register", "#/vulns"], [esc(p[1])]]); title = p[1]; which = "vulns"; }
     else if (p[0] === "vulns") {

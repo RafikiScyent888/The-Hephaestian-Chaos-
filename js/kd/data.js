@@ -16,6 +16,9 @@ export const TAGS = {
   topo: T("net", "Networking concepts", "Network topologies"), appliances: T("net", "Networking concepts", "Networking appliances"), ipv4: T("net", "Networking concepts", "IPv4 addressing"),
   media: T("net", "Networking concepts", "Transmission media"), segment: T("net", "Network security", "Network segmentation"), defense: T("net", "Network security", "Security features and defense"),
   terms: T("net", "Network security", "Security terminology"), compliance: T("net", "Network security", "Audits and compliance"),
+  install: T("net", "Network implementation", "Physical installations"), wireless: T("net", "Network implementation", "Wireless devices"),
+  connectors: T("net", "Networking concepts", "Transceivers and connectors"), physSec: T("net", "Network security", "Physical security"),
+  attacks: T("net", "Network security", "Types of attacks"),
   controls: T("sec", "General Security Concepts", "Compare and contrast various types of security controls"),
   changeSec: T("sec", "General Security Concepts", "Demonstrate the impact of change management processes on security"),
   vulnsSec: T("sec", "Threats, Vulnerabilities, and Attacks", "Examine common vulnerabilities and associated risks"),
@@ -23,6 +26,7 @@ export const TAGS = {
   archSec: T("sec", "Security Architecture", "Compare and contrast security implications of different architecture models"),
   infraSec: T("sec", "Security Architecture", "Apply security principles to secure enterprise infrastructure"),
   resilience: T("sec", "Security Architecture", "Explain the importance of resilience and recovery in security architectures"),
+  techniques: T("sec", "Security Operations", "Apply common security techniques to computing resources"),
   assets: T("sec", "Security Operations", "Explain asset management concepts and practices"),
   mitigate: T("sec", "Security Operations", "Analyze indicators of vulnerabilities and implement appropriate mitigation strategies"),
   alerting: T("sec", "Security Operations", "Describe security monitoring and alerting concepts"),
@@ -143,7 +147,7 @@ export const SLAS = [
 ];
 /* changes waiting on the CIO's approval (read-only in this seat) */
 export const CHANGES = [
-  { id: "CHG-1184", title: "Replace the last 14 MSW-1100 access switches", by: "delgado", risk: "Medium", when: "Four weekends from 16 January 2027, one IDF a night", rollback: "Each old switch stays racked and cabled beside its replacement until the next day's checks pass.", tags: ["life", "change", "changeSec"] },
+  { id: "CHG-1184", title: "Replace the last 14 MSW-1100 access switches", by: "delgado", risk: "Medium", when: "Seven weekends from Saturday 16 January 2027, Saturday and Sunday nights, one IDF a night", rollback: "Each old switch stays racked and cabled beside its replacement until the next day's checks pass.", tags: ["life", "change", "changeSec"] },
   { id: "CHG-1191", title: "Retire the two oldest NVRs and move their 64 cameras to Overlook VMS", by: "delgado", risk: "Medium", when: "2 to 3 February 2027", rollback: "The old NVRs stay powered and recording until the new ones show 7 days of footage.", tags: ["change", "segment"] },
   { id: "CHG-1197", title: "Raise Halloway Cable's line so it can carry the whole site alone", by: "delgado", risk: "Low", when: "Provider's date: 21 January 2027", rollback: "The provider keeps the old speed's profile for 30 days.", tags: ["change", "resilience"] }
 ];

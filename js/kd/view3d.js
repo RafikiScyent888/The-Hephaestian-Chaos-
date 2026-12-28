@@ -10,6 +10,10 @@ import * as BIZ from "../../assets/models/business-gear.js";
 const reduced = function () { return window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches; };
 /* the model for a device, its ports plugged and lit from the network's links */
 export function modelFor(x, up) {
+  if (x.kind === "mswitch" && x.sw.layout) {   /* no photographs of this model yet: the MSW-3900X stands in, every light dark (the page says so) */
+    const none = Array.from({ length: 24 }, function () { return false; });
+    return RACK.l3Switch({ plugged: none, lights: none, sfp: [null, null, null, null], sfpLights: [false, false, false, false] });
+  }
   if (x.kind === "mswitch") {
     const plugged = Array.from({ length: 24 }, function (_, i) { return up.has(String(i + 1)); });
     const slots = [1, 2, 3, 4].map(function (k) { return x.sfp && x.sfp["SFP" + k] ? "SFP" + k : null; });   /* an aqua OM3 cord in each slot with a module */

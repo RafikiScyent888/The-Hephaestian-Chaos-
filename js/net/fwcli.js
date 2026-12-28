@@ -102,9 +102,9 @@ export function parseFwAce(a) {
   let dp = null, icmp = null;
   if (proto === "tcp" || proto === "udp") { const q = portSpec(a, i); if (!q) return null; dp = q.spec; i += q.used; }
   if (proto === "icmp" && a[i] && ICMP_TYPES.indexOf(a[i].toLowerCase()) >= 0) { icmp = a[i].toLowerCase(); i++; }
-  if (a[i] && /^log$/i.test(a[i])) i++;
+  let log = false; if (a[i] && /^log$/i.test(a[i])) { i++; log = true; }
   if (i !== a.length) return null;
-  return { action: action, proto: proto, src: s.spec, dst: d.spec, sport: sp, port: dp, icmp: icmp };
+  return Object.assign({ action: action, proto: proto, src: s.spec, dst: d.spec, sport: sp, port: dp, icmp: icmp }, log ? { log: true } : {});   /* The Hephaestian Chaos: "log" kept, so the rule reads as typed (E4 took the word and dropped it) */
 }
 const specText = function (s) { return s.wild === "255.255.255.255" ? "any" : s.wild === "0.0.0.0" ? "host " + s.ip : s.ip + " " + maskOf(s.wild); };
 const NAMED = { 21: "ftp", 22: "ssh", 23: "telnet", 25: "smtp", 53: "domain", 80: "www", 123: "ntp", 161: "snmp", 443: "https", 514: "syslog" };
@@ -112,7 +112,7 @@ const portText = function (q) { const w = function (n) { return NAMED[n] || Stri
 export function fwAceText(e) {
   if (e.remark) return "remark " + e.remark;
   if (e.std) return e.action + " " + specText(e.src);
-  return [e.action, e.proto, specText(e.src)].concat(e.sport ? [portText(e.sport)] : [], [specText(e.dst)], e.port ? [portText(e.port)] : [], e.icmp ? [e.icmp] : []).join(" ");
+  return [e.action, e.proto, specText(e.src)].concat(e.sport ? [portText(e.sport)] : [], [specText(e.dst)], e.port ? [portText(e.port)] : [], e.icmp ? [e.icmp] : [], e.log ? ["log"] : []).join(" ");
 }
 /* a standard line (permit|deny and the addresses), for a split tunnel's networks */
 const stdAce = function (w) {

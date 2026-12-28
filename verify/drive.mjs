@@ -23,7 +23,13 @@ const PLANTS = {
   "history-keys-off": ["js/panes/device.js", 'if (e.key === "ArrowUp" && hp > 0)', 'if (false)'],
   "suggestions-dead": ["js/panes/device.js", 'b.addEventListener("click", function () { run(b.dataset.cmd);', 'b.addEventListener("dblclick", function () { run(b.dataset.cmd);'],
   "link-against-stop": ["js/app.js", '<a href="#/building/2">Go to Building 2</a></p>', '<a href="#/building/2">Go to Building 2</a>.</p>'],
-  "nav-not-marked": ["js/app.js", 'if (a.dataset.nav === which) a.setAttribute("aria-current", "page");', 'if (false) 0;']
+  "nav-not-marked": ["js/app.js", 'if (a.dataset.nav === which) a.setAttribute("aria-current", "page");', 'if (false) 0;'],
+  /* slice 2: the closets */
+  "closet-boxes-dead": ["js/panes/b2.js", "'<a href=\"' + q[3] + '\" class=\"dev\"", "'<a data-href=\"' + q[3] + '\" class=\"dev\""],
+  "idf-route-missing": ["js/app.js", 'else if (p[0] === "idf" && p[1])', "else if (false)"],
+  "plugged-table-gone": ["js/panes/device.js", "const plugged = rec ? section(", "const plugged = false ? section("],
+  "stand-in-unsaid": ["js/panes/device.js", "const stand = x.sw && x.sw.layout ?", "const stand = false ?"],
+  "asset-unlinked": ["js/panes/vulns.js", "const w = f.building === 2 ? whereIs(f.asset) : null;", "const w = null;"]
 };
 const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".mjs": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".png": "image/png", ".woff2": "font/woff2", ".json": "application/json", ".ico": "image/x-icon" };
 function serve(plant) {
@@ -52,14 +58,15 @@ async function drive(plantName) {
   try {
     /* every pane loads, with its heading, title, one footer, no errors */
     const PANES = [["#/", "The CIO’s chair"], ["#/building/2", "Building 2"], ["#/device/core1", "Core switch 1"], ["#/device/dcinfra", "Infrastructure server"], ["#/device/fwedge", "Edge firewall"],
-      ["#/device/edge", "Edge router"], ["#/device/ontxw", "Fibre terminal"], ["#/soc", "Security operations"], ["#/vulns", "Vulnerability register"], ["#/vulns/KD-V-00001", "KD-V-00001"]];
+      ["#/device/edge", "Edge router"], ["#/device/ontxw", "Fibre terminal"], ["#/soc", "Security operations"], ["#/vulns", "Vulnerability register"], ["#/vulns/KD-V-00001", "KD-V-00001"],
+      ["#/idf/01", "IDF-01"], ["#/idf/07", "IDF-07"], ["#/device/dist", "Distribution switch"], ["#/device/i07s1", "IDF-07 switch 1"], ["#/device/i07s2", "IDF-07 switch 2"], ["#/vulns/KD-V-01820", "KD-V-01820"]];
     for (const [h, title] of PANES) {
       await go(h); const t = await p.evaluate(function () { const h1 = document.querySelector("#pane-title"); return { h1: h1 && h1.textContent.trim(), title: document.title, foot: document.querySelectorAll("#cwp-footer").length }; });
       ok(t.h1 && t.h1.toLowerCase().includes(title.toLowerCase()), h + ": heading " + JSON.stringify(t.h1)); ok(t.title.includes(t.h1 || "?"), h + ": title " + t.title); ok(t.foot === 1, h + ": " + t.foot + " footers");
     }
     /* no link in running text is set against punctuation: its focus ring (3px, hugging the link) would touch it. Every pane, and the
        not-found ones */
-    for (const h of PANES.map(function (x) { return x[0]; }).concat(["#/building/1", "#/device/nothing", "#/vulns/KD-V-99999", "#/nowhere"])) {
+    for (const h of PANES.map(function (x) { return x[0]; }).concat(["#/building/1", "#/device/nothing", "#/vulns/KD-V-99999", "#/nowhere", "#/idf/13"])) {
       await go(h); const tight = await p.evaluate(function () { const out = [];
         for (const a of document.querySelectorAll("#app a, header a, footer a")) { if (!a.closest("p,li,td,dd,figcaption")) continue;
           const nx = a.nextSibling, pv = a.previousSibling;
@@ -132,6 +139,35 @@ async function drive(plantName) {
       ok(await p.evaluate(function () { return document.activeElement && document.activeElement.id === "pane-title"; }), "diagram: the device's heading isn't focused when it opens");
       ok(await p.$eval("#trail", function (t) { return /Building 2/.test(t.textContent) && /Core switch 1/.test(t.textContent); }), "diagram: the trail doesn't say where you are");
     }
+
+    /* the closets (slice 2): the diagram's two boxes go to their lists; the closets' table opens a closet; a closet's switches and their
+       ports; a closet switch's own command line, its stand-in model said to be one, and what's plugged in; a finding linked to its switch */
+    await go("#/building/2");
+    const box = await p.$('svg.net a[href="#closets"]'); ok(!!box, "diagram: no box for the offices' closets that goes to the list");
+    if (box) { await box.click(); await p.waitForTimeout(250); ok(await p.evaluate(function () { const h = document.querySelector("#closets h2"); return document.activeElement === h && h.getBoundingClientRect().top < 200; }), "diagram: the offices' closets box didn't go to the closets' list"); }
+    ok(!!await p.$('svg.net a[href="#floor"]'), "diagram: no box for the floor's closets that goes to the production floor");
+    const rows = await p.$$eval("#closets tbody tr", function (rs) { return rs.map(function (r) { return r.textContent; }); });
+    ok(rows.length === 12, "closets: " + rows.length + " rows, not 12"); ok(rows.filter(function (r) { return /1 out of support/.test(r); }).length === 5, "closets: five closets should each show one old switch");
+    ok(/access-list PROD-OUT extended deny ip any any log/.test(await p.textContent("#floor pre")), "the production floor doesn't show the firewall's rules");
+    await p.click('#closets a[href="#/idf/07"]'); await p.waitForTimeout(300);
+    ok(/#\/idf\/07$/.test(p.url()) && await p.evaluate(function () { return document.activeElement && document.activeElement.id === "pane-title"; }), "closets: IDF-07's link didn't open it with its heading focused");
+    ok(await p.$eval("#trail", function (t) { return /Building 2/.test(t.textContent) && /IDF-07/.test(t.textContent); }), "IDF-07: the trail doesn't say where you are");
+    const swRows = await p.$$eval("#switches tbody tr", function (rs) { return rs.map(function (r) { return r.textContent; }); });
+    ok(swRows.length === 3 && /MSW-1100\s*Out of support/.test(swRows[0]) && /Te0\/1 to Te0\/25/.test(swRows[1]) && /210\.0 of 740 W/.test(swRows[1]), "IDF-07: its switches' table is wrong: " + swRows.join(" | ").slice(0, 300));
+    await p.click("#sw2 summary"); await p.waitForTimeout(150);
+    const ports = await p.$$eval("#sw2 tbody tr", function (rs) { return rs.map(function (r) { return r.textContent; }); });
+    ok(ports.length === 30 && ports.every(function (r) { return /Connected/.test(r) && /voice 70/.test(r) && /7\.0 W/.test(r); }), "IDF-07 switch 2: its 30 desks aren't all shown connected, with phones and their power (" + ports.length + ")");
+    await p.click('#switches a[href="#/device/i07s2"]'); await p.waitForTimeout(300);
+    await typeCmd("show power inline"); ok(/740\.0\s+210\.0\s+530\.0/.test(await termText()), "i07s2: show power inline didn't answer with its budget");
+    await typeCmd("configure terminal"); ok(/Read-only session/.test(await termText()), "i07s2: configure terminal wasn't refused");
+    ok(await p.$$eval("#plugged tbody tr", function (rs) { return rs.length; }) === 30, "i07s2: What's plugged in doesn't list its 30 ports");
+    ok(/A stand-in: E4.s MSW-3900X/.test(await p.textContent("#physical")) && /MSW-2900P come/.test(await p.textContent("#physical")), "i07s2: the 3D model isn't said to be a stand-in");
+    await p.waitForFunction(function () { return window.__m3d && window.__m3d.frames() > 0; }, null, { timeout: 15000 }).catch(function () {});
+    ok(await p.evaluate(function () { return window.__m3d ? window.__m3d.frames() : -1; }) > 0, "i07s2: the stand-in model never drew");
+    await go("#/device/i07s1"); await typeCmd("show power inline"); ok(/gives no power over its ports/.test(await termText()), "i07s1: an MSW-1100 answered show power inline");
+    await typeCmd("show version"); ok(/Model number: MSW-1100/.test(await termText()), "i07s1: show version isn't an MSW-1100");
+    await go("#/vulns/KD-V-01820"); const lk = await p.$('#fact a[href="#/device/i08s1"]'); ok(!!lk, "KD-V-01820: the finding's switch isn't linked to its page");
+    if (lk) { await lk.click(); await p.waitForTimeout(300); ok(/IDF-08 switch 1/.test(await p.textContent("#pane-title")), "KD-V-01820: the link didn't open IDF-08 switch 1"); }
 
     /* Easier reading stays on across panes */
     await go("#/"); await p.click("#cwpEasierBtn"); await p.waitForTimeout(150);

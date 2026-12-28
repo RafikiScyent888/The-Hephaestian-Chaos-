@@ -15,11 +15,12 @@ function suggestionsAnswer(sim, list) {
   for (const [id, cmds] of Object.entries(list)) {
     assert.ok(sim.d[id], "no device " + id);
     const V = view(sim, id);
-    for (const [cmd, what] of cmds) {
+    for (const [cmd, what, expect] of cmds) {
       assert.ok(what && what.length > 10, id + ": " + cmd + " has no explanation");
       const out = V.run(cmd).out;
       assert.ok(out.some(function (l) { return l.trim(); }), id + ": " + cmd + " printed nothing");
       const bad = out.find(function (l) { return BAD.test(l); });
+      if (expect === "refused") { assert.ok(bad && /^refused/.test(what), id + ": " + cmd + " was meant to be refused (and to say so)"); continue; }   /* a suggestion that shows what a device can't do */
       assert.ok(!bad, id + ": " + cmd + ": " + bad);
     }
   }
@@ -30,6 +31,9 @@ test("every suggested command answers on its device", function () {
 });
 test("plant caught: a suggestion the device doesn't know", function () {
   assert.throws(function () { suggestionsAnswer(makeB2Sim(), { core1: [["show ip bgp neighbours detail please", "a made-up command"]] }); });
+});
+test("plant caught: a suggestion marked refused that answers", function () {
+  assert.throws(function () { suggestionsAnswer(makeB2Sim(), { i07s2: [["show power inline", "refused: a made-up claim", "refused"]] }); });
 });
 test("plant caught: a suggestion the chair refuses", function () {
   assert.throws(function () { suggestionsAnswer(makeB2Sim(), { dcinfra: [["sudo systemctl restart chrony", "restart the time service"]] }); });
@@ -50,7 +54,7 @@ function readOnly(sim, id, V, cmds, words) {
 }
 test("the switches, routers and firewalls refuse every change", function () {
   const sim = makeB2Sim();
-  for (const id of ["core1", "core2", "dist", "dc1", "dc2", "edge", "fwedge", "fwprod"]) readOnly(sim, id, viewSession(sim, id), SWITCH_CHANGES, READ_ONLY[0]);
+  for (const id of ["core1", "core2", "dist", "dc1", "dc2", "edge", "fwedge", "fwprod", "i01s1", "i07s1", "i07s2", "i12s3"]) readOnly(sim, id, viewSession(sim, id), SWITCH_CHANGES, READ_ONLY[0]);
 });
 test("the infrastructure server refuses every change", function () {
   const sim = makeB2Sim(); readOnly(sim, "dcinfra", viewLinux(sim, "dcinfra"), LINUX_CHANGES, READ_ONLY_LX[0]);

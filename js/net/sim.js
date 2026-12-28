@@ -5,7 +5,7 @@
    Every change goes through apply(), so a ticket can be replayed exactly
    (progress is saved as the list of actions). */
 import { rng, hash, ip2n, n2ip, sameSubnet, isIp, isApipa, isPublic, isPrivate, isLoopback, broadcast, network, maskBits } from "./util.js";
-import { reload as reloadSwitch, duplexEnds, carries, ownAddrs, psRunOf, errDisabled, dotMac, l3Ifs, l3Route, l3Table, chanState, portUp, ospfPassive, PORT_NAMES as SW_PORTS } from "./swcli.js";
+import { reload as reloadSwitch, duplexEnds, carries, ownAddrs, psRunOf, errDisabled, dotMac, l3Ifs, l3Route, l3Table, chanState, portUp, ospfPassive, PORT_NAMES as SW_PORTS, namesOf } from "./swcli.js";
 import { solve as ospfSolve, wildMatch as ospfMatch, ifCost as ospfCost } from "./ospf.js";
 import { solve as eigrpSolve, GIG as EIGRP_GIG } from "./eigrp.js";
 import { solve as bgpSolve } from "./bgp.js";
@@ -53,7 +53,11 @@ export function portName(x, port) { if (x && x.kind === "patchpanel") return /R$
 /* the managed switch's copper ports and its console port (its SFP slots take a fibre module: level 2's later jobs) */
 export const MSW_PORTS = Array.from({ length: 24 }, function (_, i) { return String(i + 1); }).concat(["CONSOLE", "SFP1", "SFP2", "SFP3", "SFP4"]);
 /* a managed switch's port, by the name the switch itself uses: copper "4" is GigabitEthernet0/4, fibre slot "SFP1" is GigabitEthernet0/25 */
-export function swPort(port) { const m = /^SFP(\d)$/.exec(port); return "GigabitEthernet0/" + (m ? 24 + +m[1] : port); }
+export function swPort(port) { const m = /^SFP(\d)$/.exec(port); if (!m) { const f = /^(Fa|Gi|Te)(\d+\/\d+)$/.exec(port || ""); if (f) return SW_FAM[f[1]] + f[2]; } return "GigabitEthernet0/" + (m ? 24 + +m[1] : port); }
+/* The Hephaestian Chaos, 28 December 2026: a switch with its model's own ports (sw.portList: the MSW-4800F, MSW-2900P, MSW-1100) has
+   its cables named by the port's short name, as printed beside it ("Fa0/7", "Gi0/1", "Te0/12"); E4's switches keep "7" and "SFP1" */
+const SW_FAM = { Fa: "FastEthernet", Gi: "GigabitEthernet", Te: "TenGigabitEthernet" };
+export function cablePortOf(sw, n) { if (sw && sw.portList) return n.replace("TenGigabitEthernet", "Te").replace("GigabitEthernet", "Gi").replace("FastEthernet", "Fa"); const k = +n.split("/")[1]; return k > 24 ? "SFP" + (k - 24) : String(k); }
 /* the SFP modules in the van, and what each one is: its wavelength, the fibre it's made for, its speed, the colour of
    its bail latch (the industry's habit: black for SX, blue for LX), and what's printed on its label */
 export const SFP_MODULES = {
@@ -68,7 +72,7 @@ export function portsOf(x) {
   if (x.kind === "patchpanel") return PANEL_PORTS;
   if (x.dual) return DUAL_PORTS;
   if (x.kind === "switch" && x.ports) return Array.from({ length: x.ports }, function (_, i) { return String(i + 1); });   /* the office's old switch has 8 */
-  if (x.kind === "mswitch") return MSW_PORTS;
+  if (x.kind === "mswitch") return x.sw && x.sw.portList ? x.sw.portList.map(function (n) { return cablePortOf(x.sw, n); }).concat(["CONSOLE"]) : MSW_PORTS;
   if (x.kind === "brouter") return x.fw ? FW_PORT_NAMES : RT_PORT_NAMES;
   if (x.kind === "bap") return ["ETH"];
   if (x.kind === "techlaptop") return ["USB-C", "ETH"];
@@ -79,7 +83,7 @@ export function portsOf(x) {
 /* a console cable: your laptop's USB serial adapter to a switch's CONSOLE port */
 const consoleEnd = function (x, port) { return !!x && (((x.kind === "mswitch" || x.kind === "brouter") && port === "CONSOLE") || (x.kind === "techlaptop" && port === "USB-C")); };
 /* an SFP slot: the managed switch's SFP1 to SFP4, the business router's Gi0/8 and Gi0/9 (printed WAN) */
-export const isSfpSlot = function (x, port) { return !!x && ((x.kind === "mswitch" && /^SFP\d$/.test(port)) || (x.kind === "brouter" && /^Gi0\/[89]$/.test(port))); };
+export const isSfpSlot = function (x, port) { return !!x && ((x.kind === "mswitch" && (/^SFP\d$/.test(port) || (!!x.sw && !!x.sw.portList && /^(Gi|Te)\d+\/\d+$/.test(port) && !!(x.sw.ports[swPort(port)] || {}).sfp))) || (x.kind === "brouter" && /^Gi0\/[89]$/.test(port))); };
 export const RT_PORT_NAMES = Array.from({ length: 10 }, function (_, i) { return "Gi0/" + i; }).concat(["CONSOLE"]);
 export const FW_PORT_NAMES = FW_PORTS.map(function (n) { return n.replace("GigabitEthernet", "Gi"); }).concat(["CONSOLE"]);   /* the firewall's eight ports and its console */
 export const FIXED_ROOM = { modem: ["living", "by the cable outlet: there's one, in the living room"], camera: ["porch", "on its mount by the front door"] };
@@ -145,7 +149,8 @@ export class Sim {
   fibreUp(c) {
     if (!c.a.seated || !c.b.seated || c.polarity === "flipped") return false;
     const mods = [c.a, c.b].map(function (e) { const x = this.d[e.dev], m = x && x.sfp && x.sfp[e.port]; return m ? SFP_MODULES[m] : null; }, this);
-    if (!mods[0] || !mods[1] || mods.some(function (m) { return m.rate !== 1000 || m.fiber !== c.fiber; }) || mods[0].nm !== mods[1].nm) return false;
+    const takes = function (e, m) { const x = this.d[e.dev], p = x && x.kind === "mswitch" && x.sw.ports[swPort(e.port)]; return ((p && p.rates) || [1000]).indexOf(m.rate) >= 0; }.bind(this);   /* The Hephaestian Chaos: an SFP+ slot takes 1 and 10 Gb/s modules; both ends the same speed */
+    if (!mods[0] || !mods[1] || mods.some(function (m) { return m.fiber !== c.fiber; }) || !takes(c.a, mods[0]) || !takes(c.b, mods[1]) || mods[0].nm !== mods[1].nm || mods[0].rate !== mods[1].rate) return false;
     return [c.a, c.b].every(function (e) { const x = this.d[e.dev]; if (!this.on(e.dev)) return false; if (x.kind === "brouter") { const f = x.sw.ifs[RT_IF(e.port)]; return !!f && !f.shutdown; } if (x.kind !== "mswitch") return true; const p = x.sw.ports[swPort(e.port)]; return !!p && !p.shutdown; }, this);
   }
   cableUp(c) {
@@ -162,7 +167,7 @@ export class Sim {
       const x = this.d[e.dev]; if (!x || x.kind !== "mswitch") continue;
       const p = x.sw.ports[swPort(e.port)]; if (!p || p.shutdown || errDisabled(x.sw, swPort(e.port))) return false;
       const fs = this.speedSetting(e === c.a ? c.b : c.a); if (p.speed !== "auto" && fs !== "auto" && p.speed !== fs) return false;
-      const fx = this.d[(e === c.a ? c.b : c.a).dev], top = Math.min((fx && fx.maxMbps) || 1000, c.cond === "damaged" ? 100 : 1000);
+      const fe0 = e === c.a ? c.b : c.a, fx = this.d[fe0.dev], fq = fx && fx.kind === "mswitch" ? fx.sw.ports[swPort(fe0.port)] : null, top = Math.min((fx && fx.maxMbps) || 1000, c.cond === "damaged" ? 100 : 1000, (fq && fq.max) || 1000, p.max || 1000);   /* The Hephaestian Chaos: a 10/100 port at either end */
       if (p.speed !== "auto" && +p.speed > top) return false;   /* a speed forced above what the far end (or the cable) can run: no link */
     }
     for (const e of [c.a, c.b]) { const x = this.d[e.dev]; if (x && x.kind === "brouter") { const ph = RT_IF(e.port); if (!ph || x.sw.ifs[ph].shutdown) return false; } }   /* a router's port shut down: no link */
@@ -191,7 +196,7 @@ export class Sim {
     if (!this.cableUp(c)) return 0;
     if (this.panelEnd(c)) c = this.viaPanel(c);   /* through a patch panel: the whole path */
     let sp = c.cond === "damaged" ? 100 : 1000;
-    [c.a, c.b].forEach(function (e) { const x = this.d[e.dev]; if (x && x.maxMbps) sp = Math.min(sp, x.maxMbps); }, this);   /* an old 10/100 device */
+    [c.a, c.b].forEach(function (e) { const x = this.d[e.dev]; if (x && x.maxMbps) sp = Math.min(sp, x.maxMbps); if (x && x.kind === "mswitch") { const q = x.sw.ports[swPort(e.port)]; if (q && q.max) sp = Math.min(sp, q.max); } }, this);   /* an old 10/100 device (or, The Hephaestian Chaos, an old 10/100 switch port) */
     if (c.kind === "cat6") [c.a, c.b].forEach(function (e) { const f = this.speedSetting(e); if (f !== "auto") sp = Math.min(sp, +f); }, this);
     return sp;
   }
@@ -232,25 +237,33 @@ export class Sim {
     Object.keys(x.sfp || {}).forEach(function (slot) {
       const M = SFP_MODULES[x.sfp[slot]], c = this.cableAt(id, slot); if (!M) return;
       const far = c ? (c.a.dev === id && c.a.port === slot ? c.b : c.a) : null, fd = far && this.d[far.dev], up = !!c && c.kind === "fibre" && this.fibreUp(c), mm = fd && fd.mac ? fd.mac.replace(/[^0-9a-f]/gi, "").toLowerCase() : "";
-      L[swPort(slot)] = { lldp: up ? this.lldpOf(far) : null, dtp: this.dtpOf(far), chan: this.chanOf(far), farDev: far ? far.dev : null, module: M.show, pid: M.pid, unsupported: M.rate !== 1000, sfpMismatch: !up, light: up, mac: up ? mm.slice(0, 4) + "." + mm.slice(4, 8) + "." + mm.slice(8, 12) : null, speed: "auto", duplex: "auto", max: 1000, tick: this.n };   /* The Hephaestian Chaos, 28 December 2026: the far end of a fibre link negotiates as a port left on auto does (E4 had it fixed at 1000/full, so a port on auto read a-half) */
+      L[swPort(slot)] = { lldp: up ? this.lldpOf(far) : null, dtp: this.dtpOf(far), chan: this.chanOf(far), farDev: far ? far.dev : null, module: M.show, pid: M.pid, unsupported: ((x.sw.ports[swPort(slot)] || {}).rates || [1000]).indexOf(M.rate) < 0, sfpMismatch: !up, light: up, mac: up ? mm.slice(0, 4) + "." + mm.slice(4, 8) + "." + mm.slice(8, 12) : null, speed: "auto", duplex: "auto", max: ((x.sw.ports[swPort(slot)] || {}).rates || [1000]).indexOf(M.rate) >= 0 ? M.rate : 1000, tick: this.n };   /* The Hephaestian Chaos, 28 December 2026: the far end of a fibre link negotiates as a port left on auto does (E4 had it fixed at 1000/full, so a port on auto read a-half) */
     }, this);
     for (const c0 of this.cablesOf(id)) {
       if (c0.kind !== "cat6") continue;
       const c = this.panelEnd(c0) ? this.viaPanel(c0) : c0; if (!c) continue;   /* patched through a panel: the device beyond it */
       const me = c.a.dev === id ? c.a : c.b, far = c.a.dev === id ? c.b : c.a, fd = this.d[far.dev];
-      if (!/^\d+$/.test(me.port) || !me.seated || !far.seated || fd.kind === "jack" || c.cond === "crushed" || (c.length || 0) > COPPER_MAX || !this.on(far.dev) || !this.pairsMeet(c)) continue;
+      const pn = swPort(me.port), pp = x.sw.ports[pn];   /* The Hephaestian Chaos: a copper port by its own name, on any layout */
+      if (!pp || pp.sfp || !me.seated || !far.seated || fd.kind === "jack" || c.cond === "crushed" || (c.length || 0) > COPPER_MAX || !this.on(far.dev) || !this.pairsMeet(c)) continue;
       /* the far end's own port shut (another managed switch's, or a router's): no link here either, as the cable itself says */
       if (fd.kind === "mswitch") { const fp = fd.sw.ports[swPort(far.port)]; if (!fp || fp.shutdown || errDisabled(fd.sw, swPort(far.port))) continue; }
       if (fd.kind === "brouter") { const ph = RT_IF(far.port); if (!ph || fd.sw.ifs[ph].shutdown) continue; }
       const fi = fd.ifaces ? this.ifaceAt(far.dev, far.port) : null;   /* a server's second port has a hardware address of its own */
       const m = (fd.kind === "router" || fd.kind === "rogue" ? fd.mac : fi ? fi.mac : "02-00-5e-" + (hash(far.dev) >>> 0).toString(16).padStart(8, "0").slice(0, 6).replace(/(..)(..)(..)/, "$1-$2-$3")).replace(/-/g, "");
-      L["GigabitEthernet0/" + me.port] = { lldp: this.cableUp(c0) ? this.lldpOf(this.viaInjectorEnd(c0, id) || far) : null, dtp: this.dtpOf(far), chan: this.chanOf(far), farDev: far.dev, mac: m.slice(0, 4) + "." + m.slice(4, 8) + "." + m.slice(8, 12), speed: this.speedSetting(far), duplex: (fi && fi.cfg && fi.cfg.duplex) || "auto", max: c.cond === "damaged" ? 100 : 1000, counters: c.counters || null, tick: this.n, giants: this.giantsAt(id, "GigabitEthernet0/" + me.port) };
-      if (fd.maxMbps) L["GigabitEthernet0/" + me.port].max = Math.min(L["GigabitEthernet0/" + me.port].max, fd.maxMbps);
+      L[pn] = { lldp: this.cableUp(c0) ? this.lldpOf(this.viaInjectorEnd(c0, id) || far) : null, dtp: this.dtpOf(far), chan: this.chanOf(far), farDev: far.dev, mac: m.slice(0, 4) + "." + m.slice(4, 8) + "." + m.slice(8, 12), speed: this.speedSetting(far), duplex: (fi && fi.cfg && fi.cfg.duplex) || "auto", max: Math.min(c.cond === "damaged" ? 100 : 1000, pp.max || 1000), counters: c.counters || null, tick: this.n, giants: this.giantsAt(id, pn) };
+      if (fd.maxMbps) L[pn].max = Math.min(L[pn].max, fd.maxMbps);
       if (fd.dtp && this.cableUp(c0)) {   /* a device trunking with the port (SB-15): its frames come in on every VLAN the port carries, so the switch learns it in each */
-        const n = "GigabitEthernet0/" + me.port, cr = carries(x.sw, n, { mode: fd.dtp, nonegotiate: false }), mac = L[n].mac;
+        const n = pn, cr = carries(x.sw, n, { mode: fd.dtp, nonegotiate: false }), mac = L[n].mac;
         if (cr.mode === "trunk") L[n].macs = [cr.untagged].concat(cr.tagged).filter(function (v) { return v != null; }).map(function (v) { return { vlan: v, mac: mac }; });
       }
     }
+    /* The Hephaestian Chaos, 28 December 2026: what's plugged into an access port with no cable of its own in the model (a desk's phone
+       and computer, an access point, a camera, a controller on the production floor): its link, the addresses heard from it in each
+       VLAN, what it says over LLDP (a phone, an access point) and the power it draws over PoE */
+    Object.keys(x.attached || {}).forEach(function (cp) {
+      const pn = swPort(cp), p = x.sw.ports[pn], a = x.attached[cp]; if (!p || p.sfp || L[pn] || this.cableAt(id, cp)) return;
+      L[pn] = { lldp: a.lldp || null, dtp: null, chan: null, farDev: null, mac: a.macs[0].mac, macs: a.macs.slice(), speed: "auto", duplex: "auto", max: Math.min(p.max || 1000, a.max || 1000), counters: null, tick: this.n, giants: 0, poe: p.poe && a.poe ? a.poe : null, stub: a.kind };
+    }, this);
     return L;
   }
 
@@ -526,7 +539,7 @@ export class Sim {
   }
   /* what's behind a switch port: every device whose frames come into the switch by it, with the VLAN they come in on (null without a link) */
   behindPort(id, n, edgesOf) {
-    const k = +n.split("/")[1], p = k > 24 ? "SFP" + (k - 24) : String(k), c0 = this.cableAt(id, p); if (!c0 || !this.cableUp(c0)) return null;
+    const p = cablePortOf(this.d[id].sw, n), c0 = this.cableAt(id, p); if (!c0 || !this.cableUp(c0)) return null;
     const e = edgesOf ? edgesOf() : this.edges(), own = function (v) { const s = this.swNode(v); return !!s && s.dev === id; }.bind(this), seen = new Set(), out = [], macs = new Set();
     for (const ed of e) {
       const m = ed[2]; if (!m) continue;
@@ -553,7 +566,7 @@ export class Sim {
       for (const n in sw.ports) {
         const P = sw.ports[n].ps; if (!P || !P.on) continue;
         const run = psRunOf(sw, n); if (run.err) continue;
-        const macs = this.behindPort(id, n, edgesOf); if (!macs) { run.dyn = []; continue; }
+        const att = x.attached && x.attached[cablePortOf(sw, n)], macs = att && !this.cableAt(id, cablePortOf(sw, n)) ? att.macs.map(function (m) { return { mac: m.mac, vlan: m.vlan }; }) : this.behindPort(id, n, edgesOf); if (!macs) { run.dyn = []; continue; }   /* The Hephaestian Chaos: a device attached without a cable */
         run.seen = run.seen || [];
         for (const m of macs) {
           if (P.macs.some(function (k) { return k.mac === m.mac; }) || run.dyn.some(function (k) { return k.mac === m.mac; })) continue;
@@ -1001,7 +1014,7 @@ export class Sim {
     for (const id in this.d) {
       const x = this.d[id]; if (x.kind !== "mswitch" || !this.on(id) || !x.sw.vlans || !x.sw.vlans[v]) continue;
       const view = views[id]; sws[id] = { mac: x.sw.mac || x.mac, prio: this.stpPrio(x.sw, v) };
-      SW_PORTS.forEach(function (n) {
+      namesOf(x.sw).forEach(function (n) {
         const p = x.sw.ports[n]; if (!p || p.routed || !portUp(view, n)) return;
         const cs = p.chan ? chanState(view, n) : null; if (cs === "s" || cs === "D") return;
         const cr = carries(view, n); if (cr.untagged !== v && cr.tagged.indexOf(v) < 0) return;
@@ -1010,7 +1023,7 @@ export class Sim {
         if (peer && this.d[peer.dev].sw.vlans && this.d[peer.dev].sw.vlans[v]) { const fv = views[peer.dev], fp = this.d[peer.dev].sw.ports[peer.port], fc = carries(fv, peer.port); if (fp && !fp.routed && (fc.untagged === v || fc.tagged.indexOf(v) >= 0)) far = { sw: peer.dev, lp: lpOf(this.d[peer.dev].sw, fv, peer.port) }; }
         const key = id + " " + lp;
         if (byLp[key]) { byLp[key].mbps += mbps; byLp[key].members++; return; }
-        byLp[key] = { sw: id, lp: lp, num: lp.indexOf("Po") === 0 ? 100 + +lp.slice(2) : +n.split("/")[1], mbps: mbps, members: 1, far: far, edge: !!(p.stp && p.stp.portfast), fixed: p.stp && p.stp.cost };
+        byLp[key] = { sw: id, lp: lp, num: lp.indexOf("Po") === 0 ? 100 + +lp.slice(2) : x.sw.portList ? x.sw.portList.indexOf(n) + 1 : +n.split("/")[1], mbps: mbps, members: 1, far: far, edge: !!(p.stp && p.stp.portfast), fixed: p.stp && p.stp.cost };
         ports.push(byLp[key]);
       }, this);
     }
@@ -1056,7 +1069,7 @@ export class Sim {
      to one hears every managed switch port cabled to it, or to another unmanaged switch beyond it, its own switch's other ports too
      (a loop through the desk switch). The first such port, or null */
   bpduThrough(id, n) {
-    const k = +n.split("/")[1], p0 = k > 24 ? "SFP" + (k - 24) : String(k), c0 = this.cableAt(id, p0); if (!c0 || c0.kind !== "cat6" || !this.cableUp(c0)) return null;
+    const p0 = cablePortOf(this.d[id].sw, n), c0 = this.cableAt(id, p0); if (!c0 || c0.kind !== "cat6" || !this.cableUp(c0)) return null;
     const first = c0.a.dev === id && c0.a.port === p0 ? c0.b : c0.a; if (!this.d[first.dev] || this.d[first.dev].kind !== "switch" || !this.on(first.dev)) return null;
     const seen = {}, q = [first.dev]; seen[first.dev] = true;
     while (q.length) {

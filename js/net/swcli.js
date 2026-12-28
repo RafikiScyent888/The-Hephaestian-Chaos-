@@ -18,18 +18,32 @@ import { routeTable, longest, routeLines } from "./l3.js";
 
 const COPPER = 24, SFP = 4;
 export const PORT_NAMES = Array.from({ length: COPPER + SFP }, function (_, i) { return "GigabitEthernet0/" + (i + 1); });
-const short = function (n) { return n.replace("GigabitEthernet", "Gi"); };
+/* The Hephaestian Chaos, 28 December 2026: a switch can carry its own ports (sw.portList, from its model's layout: the MSW-4800F's
+   fibre slots, the old MSW-1100's 10/100 ports, the MSW-2900P's PoE+ ports), named as the real thing names them (FastEthernet,
+   GigabitEthernet, TenGigabitEthernet). A switch without one has E4's 24 copper ports and 4 slots, exactly as before */
+export const FAMILIES = [
+  { full: "TenGigabitEthernet", ab: "Te", re: /^(te|ten|teng|tengi|tengig|tengiga|tengigab|tengigabi|tengigabit|tengigabite|tengigabitet|tengigabiteth|tengigabitethe|tengigabitether|tengigabitethern|tengigabitetherne|tengigabitethernet)(\d+\/\d+)?$/, hw: "Ten Gigabit Ethernet" },
+  { full: "GigabitEthernet", ab: "Gi", re: /^(g|gi|gig|giga|gigab|gigabi|gigabit|gigabite|gigabitet|gigabiteth|gigabitethe|gigabitether|gigabitethern|gigabitetherne|gigabitethernet)(\d+\/\d+)?$/, hw: "Gigabit Ethernet" },
+  { full: "FastEthernet", ab: "Fa", re: /^(f|fa|fas|fast|faste|fastet|fasteth|fastethe|fastether|fastethern|fastetherne|fastethernet)(\d+\/\d+)?$/, hw: "Fast Ethernet" }];
+export function namesOf(sw) { return (sw && sw.portList) || PORT_NAMES; }
+let CUR = null;   /* the switch whose command line is running: the port names a typed name is checked against */
+const famOf = function (n) { return FAMILIES.find(function (f) { return n.indexOf(f.full) === 0; }) || FAMILIES[1]; };
+const short = function (n) { return n.replace("TenGigabitEthernet", "Te").replace("GigabitEthernet", "Gi").replace("FastEthernet", "Fa"); };
+/* a negotiated speed as the switch prints it: 10000 is 10G */
+const spTxt = function (sp) { return String(sp) === "10000" ? "10G" : String(sp); };
 
 /* a switch fresh from its box: no passwords, no address, every port on, speed and duplex negotiated */
 export function newSwitch(o = {}) {
   const ports = {};
-  PORT_NAMES.forEach(function (n, i) { ports[n] = Object.assign({ desc: "", speed: "auto", duplex: "auto", shutdown: false, sfp: i >= COPPER, mdix: true }, PORT_VLAN); });   /* mdix: the port swaps its pairs by itself to suit the far end (auto-MDIX), on from the box */
+  if (o.layout) o.layout.forEach(function (g) { for (let k = 1; k <= g.n; k++) ports[g.fam + "0/" + k] = Object.assign({ desc: "", speed: "auto", duplex: "auto", shutdown: false, sfp: !!g.sfp, mdix: g.mdix !== false, max: g.max || 1000 }, g.sfp ? { rates: (g.rates || [1000]).slice() } : {}, g.poe ? { poe: g.poe } : {}, PORT_VLAN); });   /* The Hephaestian Chaos: the model's own ports; an old 10/100 port never swaps its pairs by itself */
+  else PORT_NAMES.forEach(function (n, i) { ports[n] = Object.assign({ desc: "", speed: "auto", duplex: "auto", shutdown: false, sfp: i >= COPPER, mdix: true }, PORT_VLAN); });   /* mdix: the port swaps its pairs by itself to suit the far end (auto-MDIX), on from the box */
   const sw = { model: "MSW-2800G", hostname: "Switch", enableSecret: null, enablePassword: null, encrypt: false,
     con: { password: null, login: null }, vty: { password: null, login: null, transport: "telnet" },
     users: {}, domain: null, rsa: 0, keyGen: 0, banner: null, vlan1: { ip: null, mask: null, shutdown: true }, gateway: null, ports: ports,
     vlans: { "1": { name: "default" } }, svis: {}, snoop: { on: false, vlans: [] }, dai: { vlans: [] },
     links: o.links || {}, mac: o.mac || "00e0.4c██.████", serial: "██████████", startup: null, uptime: o.uptime || "2 minutes" };
   if (o.l3) Object.assign(sw, { os: "l3switch", model: "MSW-3900X", routing: false, routes: [] });   /* the campus's layer 3 switch: it routes once "ip routing" is on (Level 4) */
+  if (o.layout) Object.assign(sw, { layout: o.layout, portList: Object.keys(ports), model: o.model || sw.model, modelText: o.modelText || null, image: o.image || null, poeBudget: o.poeBudget || 0 });   /* The Hephaestian Chaos */
   return sw;
 }
 /* a port's VLAN settings from the box: it negotiates trunking with the far end (DTP, dynamic auto: it trunks only if the
@@ -38,7 +52,7 @@ const PORT_VLAN = { mode: "dynamic auto", access: 1, native: 1, allowed: "all", 
 /* ------------------------------------------------------------ link aggregation (LACP), Level 4 */
 /* a port-channel's own record, made the first time it's named or a port joins it, with the first member's VLAN settings */
 function pcOf(sw, g, from) { sw.pcs = sw.pcs || {}; if (!sw.pcs[g]) { const f = from || {}; sw.pcs[g] = { mode: f.mode || PORT_VLAN.mode, access: f.access || 1, native: f.native || 1, allowed: Array.isArray(f.allowed) ? f.allowed.slice() : (f.allowed || "all"), nonegotiate: !!f.nonegotiate }; } return sw.pcs[g]; }
-export function membersOf(sw, g) { return PORT_NAMES.filter(function (n) { return sw.ports[n].chan && sw.ports[n].chan.group === g; }); }
+export function membersOf(sw, g) { return namesOf(sw).filter(function (n) { return sw.ports[n].chan && sw.ports[n].chan.group === g; }); }
 const L2KEYS = ["mode", "access", "native", "allowed", "nonegotiate"];
 /* a member port's state, as show etherchannel summary marks it: D down; s suspended (its VLAN settings not the port-channel's,
    or its far end another switch than the bundle's); I stand-alone (LACP with nobody answering: the far end passive too, on, or
@@ -96,7 +110,7 @@ function snapshot(sw) { if (!sw.os) fix(sw); const s = {}; osOf(sw).keys.forEach
 /* power off and on: what was saved comes back; anything not saved is gone (a factory switch comes back empty) */
 export function reload(sw, why) {
   if (!sw.os) fix(sw);
-  const base = sw.startup ? clone(sw.startup) : snapshot(osOf(sw).fresh());
+  const base = sw.startup ? clone(sw.startup) : snapshot(osOf(sw).fresh(sw));
   osOf(sw).keys.forEach(function (k) { sw[k] = base[k]; });
   sw.uptime = "0 minutes"; sw.uptimeFixed = null; sw.restart = why || "reload";
   if (sw.jumbo) sw.jumboRun = sw.jumbo; else delete sw.jumboRun;   /* the jumbo MTU it starts with: what was saved (work order 9) */
@@ -107,11 +121,11 @@ export function reload(sw, why) {
 /* "gi0/3", "g0/3", "gigabitethernet 0/3", "vlan 1", "vlan1" → the full name, or null */
 function ifName(tokens, i) {
   let t = (tokens[i] || "").toLowerCase(), used = 1;
-  let m = /^(g|gi|gig|giga|gigab|gigabi|gigabit|gigabite|gigabitet|gigabiteth|gigabitethe|gigabitether|gigabitethern|gigabitetherne|gigabitethernet)(\d+\/\d+)?$/.exec(t);
-  if (m) {
+  let m = null; const fam = FAMILIES.find(function (f) { return (m = f.re.exec(t)); });   /* The Hephaestian Chaos: each kind of port the switch has */
+  if (m && (fam.full === "GigabitEthernet" || namesOf(CUR).some(function (n) { return n.indexOf(fam.full + "0/") === 0; }))) {
     let num = m[2]; if (!num) { num = tokens[i + 1]; used = 2; }
     if (!num || !/^0\/\d+$/.test(num)) return { err: "incomplete", used: used };
-    const n = "GigabitEthernet" + num; return PORT_NAMES.indexOf(n) >= 0 ? { name: n, used: used } : { err: "invalid", used: used };
+    const n = fam.full + num; return namesOf(CUR).indexOf(n) >= 0 ? { name: n, used: used } : { err: "invalid", used: used };
   }
   m = /^(po|por|port|port-|port-c|port-ch|port-cha|port-chan|port-chann|port-channe|port-channel)(\d+)?$/.exec(t);
   if (m) { let num = m[2]; if (!num) { num = tokens[i + 1]; used = 2; } if (!num) return { err: "incomplete", used: used }; return /^\d+$/.test(num) && +num >= 1 && +num <= 48 ? { name: "Port-channel" + (+num), used: used, po: +num } : { err: "invalid", used: used }; }
@@ -145,10 +159,11 @@ const sviOf = function (sw, n) { return n === "Vlan1" ? sw.vlan1 : sw.svis[n.sli
 function ifRange(rest) {
   const parts = rest.join(" ").toLowerCase().replace(/\s+/g, " ").split(","), out = [];   /* each part names its own type */
   for (const part of parts) {
-    const m = /^\s?g[a-z]*\s?0\/(\d+)(?:\s?-\s?(\d+))?\s?$/.exec(part);
+    const m = /^\s?([a-z]+)\s?0\/(\d+)(?:\s?-\s?(\d+))?\s?$/.exec(part);
     if (!m) return null;
-    const a = +m[1], b = m[2] == null ? a : +m[2]; if (a < 1 || b > COPPER + SFP || a > b) return null;
-    for (let k = a; k <= b; k++) if (out.indexOf("GigabitEthernet0/" + k) < 0) out.push("GigabitEthernet0/" + k);
+    const fam = FAMILIES.find(function (f) { return f.re.test(m[1]); }); if (!fam) return null;   /* The Hephaestian Chaos: "fa0/1 - 24", "te0/1 - 4" on a switch that has them */
+    const a = +m[2], b = m[3] == null ? a : +m[3]; if (a < 1 || a > b) return null;
+    for (let k = a; k <= b; k++) { const n = fam.full + "0/" + k; if (namesOf(CUR).indexOf(n) < 0) return null; if (out.indexOf(n) < 0) out.push(n); }
   }
   return out;
 }
@@ -187,13 +202,13 @@ export function carries(sw, n, far) {
   fix(sw);
   if (sw.ports[n].routed) return { mode: "routed", untagged: null, tagged: [] };   /* "no switchport": a routed port, on no VLAN (a layer 3 switch) */
   const p = sw.ports[n], mode = operMode(p, far === undefined ? (sw.links[n] && sw.links[n].dtp) || null : far), has = function (v) { return !!sw.vlans[v]; };
-  if (mode === "access") return { mode: mode, untagged: has(p.access) ? p.access : null, tagged: [] };
+  if (mode === "access") return { mode: mode, untagged: has(p.access) ? p.access : null, tagged: p.voice && has(p.voice) ? [p.voice] : [] };   /* The Hephaestian Chaos: a desk phone's VLAN, tagged, beside the computer's */
   const ok = function (v) { return p.allowed === "all" || p.allowed.indexOf(v) >= 0; };
   return { mode: mode, untagged: has(p.native) && ok(p.native) ? p.native : null, tagged: Object.keys(sw.vlans).map(Number).filter(function (v) { return ok(v) && v !== p.native; }) };
 }
 function vlanActive(sw, v) {
   if (!sw.vlans[v]) return false;
-  return PORT_NAMES.some(function (n) { if (status(sw, n)[0] !== "up") return false; const c = carries(sw, n); return c.untagged === v || c.tagged.indexOf(v) >= 0; });
+  return namesOf(sw).some(function (n) { if (status(sw, n)[0] !== "up") return false; const c = carries(sw, n); return c.untagged === v || c.tagged.indexOf(v) >= 0; });
 }
 /* a link comes up only if both ends can agree: a fixed speed must match the far end's; on fibre the module must suit the far end */
 function linkFails(p, l) { if (l.sfpMismatch) return true; const far = l.speed || "auto"; if (p.speed !== "auto" && far !== "auto" && p.speed !== far) return true; if (p.speed !== "auto" && l.max && +p.speed > l.max) return true; return false; }
@@ -238,9 +253,9 @@ const SHOW = [
   ["etherchannel", "EtherChannel information", [["summary", "One-line summary per channel-group", function (S) { return chanSummary(S.sw); }]]],
   ["running-config", "Current operating configuration", function (S) { return osOf(S.sw).config(S.sw); }],
   ["startup-config", "Contents of startup-config", function (S) { return S.sw.startup ? osOf(S.sw).config(Object.assign({}, S.sw, S.sw.startup), true) : ["startup-config is not present"]; }],
-  ["version", "System hardware and software status", function (S) { const sw = S.sw; return [osOf(sw).image, "", sw.hostname + " uptime is " + sw.uptime, "", "Model number: " + (sw.model === "MSW-3900X" ? "MSW-3900X (24 x 10/100/1000, 4 x SFP, layer 3)" : "MSW-2800G (24 x 10/100/1000, 4 x SFP)"), "Base MAC address: " + sw.mac, "System serial number: " + sw.serial, "", "System returned to ROM by " + (sw.restart || "power-on"), "", "Configuration register: 0x2102"]; }],
+  ["version", "System hardware and software status", function (S) { const sw = S.sw; return [sw.image || osOf(sw).image, "", sw.hostname + " uptime is " + sw.uptime, "", "Model number: " + (sw.modelText || (sw.model === "MSW-3900X" ? "MSW-3900X (24 x 10/100/1000, 4 x SFP, layer 3)" : "MSW-2800G (24 x 10/100/1000, 4 x SFP)")), "Base MAC address: " + sw.mac, "System serial number: " + sw.serial, "", "System returned to ROM by " + (sw.restart || "power-on"), "", "Configuration register: 0x2102"]; }],
   ["ip", "IP information", [["interface", "IP interface status and configuration", function (S, args) {   /* show ip interface brief, or one interface's IP settings (its MTU among them: Level 5's tickets) */
-    if (!args.length) return PORT_NAMES.filter(function (n) { return S.sw.ports[n].routed; }).reduce(function (a, n) { return a.concat(ipIfDetail(S.sw, n)); }, ipIfDetail(S.sw, "Vlan1"));
+    if (!args.length) return namesOf(S.sw).filter(function (n) { return S.sw.ports[n].routed; }).reduce(function (a, n) { return a.concat(ipIfDetail(S.sw, n)); }, ipIfDetail(S.sw, "Vlan1"));
     if (/^b/i.test(args[0])) return args[1] ? ["% Invalid input detected at '^' marker."] : ipBrief(S.sw);
     const f = ifName(args, 0); if (!f || f.err || f.po || args[f.used]) return ["% Invalid input detected at '^' marker."];
     if (isSvi(f.name) && !sviOf(S.sw, f.name)) return ["% Invalid input detected at '^' marker."];
@@ -249,7 +264,7 @@ const SHOW = [
     ["dhcp", "Show items in the DHCP database", [["snooping", "DHCP snooping", function (S, a) { if (a[0] && /^b/i.test(a[0])) return snoopBindings(S.sw); if (a[0]) return ["% Invalid input detected at '^' marker."]; return snoopSummary(S.sw); }, { sub: [["binding", "DHCP snooping binding table"]] }]]],
     ["arp", "IP ARP table", [["inspection", "Show ARP Inspection", function (S, a) { if (a[0] && /^i/i.test(a[0])) return daiInterfaces(S.sw); if (a[0] && !/^v/i.test(a[0])) return ["% Invalid input detected at '^' marker."]; return daiSummary(S.sw); }, { sub: [["interfaces", "Arp Inspection Interface Status"], ["vlan", "Arp Inspection VLAN"]] }]]]]],
   ["interfaces", "Interface status and configuration", function (S, args) {
-    if (!args.length) return PORT_NAMES.slice(0, 4).reduce(function (a, n) { return a.concat(ifDetail(S.sw, n)); }, []).concat(["(showing the first four; name a port: show interfaces gi0/5)"]);
+    if (!args.length) return namesOf(S.sw).slice(0, 4).reduce(function (a, n) { return a.concat(ifDetail(S.sw, n)); }, []).concat(["(showing the first four; name a port: show interfaces gi0/5)"]);
     if (/^st/i.test(args[0])) return args[1] && /^e/i.test(args[1]) ? ifErrDisabled(S.sw) : args[1] ? ["% Invalid input detected at '^' marker."] : ifStatus(S.sw);
     if (/^tr$/i.test(args[0])) return ["% Ambiguous command:  \"show interfaces " + args[0] + "\""];
     if (/^tru/i.test(args[0])) return trunks(S.sw);
@@ -266,6 +281,7 @@ const SHOW = [
     return vlanTable(S.sw);
   }, { sub: [["brief", "VTP all VLAN status in brief"], ["id", "VTP VLAN status by VLAN id"]] }],
   ["mac", "MAC configuration", [["address-table", "MAC forwarding table", function (S) { return macTable(S.sw); }]]],
+  ["power", "Switch Power", [["inline", "Inline power information", function (S, a) { return a.length ? ["% Invalid input detected at '^' marker."] : poeTable(S.sw); }]]],   /* The Hephaestian Chaos: PoE on a switch that gives it */
   ["port-security", "Show secure port information", function (S, a) {
     if (a[0] && /^i/i.test(a[0])) { const f = ifName(a, 1); if (!f || f.err || isSvi(f.name)) return a[1] ? ["% Invalid input detected at '^' marker."] : ["% Incomplete command."]; return psDetail(S.sw, f.name); }
     if (a[0] && /^a/i.test(a[0])) return psAddresses(S.sw);
@@ -436,6 +452,12 @@ const IFACE = [
       const v = +a[0], out = []; if (!S.sw.vlans[v]) { S.sw.vlans[v] = { name: "VLAN" + String(v).padStart(4, "0") }; out.push("% Access VLAN does not exist. Creating vlan " + v); }
       return out.concat(setPort(S, "access", v));
     }, { sub: [["<1-4094>", "VLAN ID of the VLAN when this port is in access mode"]] }]]],
+    ["voice", "Voice appliance attributes", [["vlan", "Vlan for voice traffic", function (S, a) {   /* The Hephaestian Chaos: a desk phone's own VLAN on an access port */
+      if (!a.length) return ["% Incomplete command."]; if (!vlanId(a[0])) return ["% Invalid input detected at '^' marker."];
+      if (S.ifs.some(function (n) { return isSvi(n) || S.sw.ports[n].routed; })) return ["% Invalid input detected at '^' marker."];
+      const v = +a[0], out = []; if (!S.sw.vlans[v]) { S.sw.vlans[v] = { name: "VLAN" + String(v).padStart(4, "0") }; out.push("% Voice VLAN does not exist. Creating vlan " + v); }
+      S.ifs.forEach(function (n) { S.sw.ports[n].voice = v; }); return out;
+    }, { sub: [["<1-4094>", "Vlan for voice traffic"]] }]]],
     ["trunk", "Set trunking characteristics of the interface", [
       ["native", "Set trunking native characteristics when interface is in trunking mode", [["vlan", "Set native VLAN when interface is in trunking mode", function (S, a) { if (!a.length) return ["% Incomplete command."]; if (!vlanId(a[0])) return ["% Invalid input detected at '^' marker."]; return setPort(S, "native", +a[0]); }, { sub: [["<1-4094>", "VLAN ID of the native VLAN when this port is in trunking mode"]] }]]],
       ["allowed", "Set allowed VLAN characteristics when interface is in trunking mode", [["vlan", "Set allowed VLANs when interface is in trunking mode", function (S, a) { return allowed(S, a); }, { sub: [["WORD", "VLAN IDs of the allowed VLANs when this port is in trunking mode (replaces the list)"], ["add", "add VLANs to the current list"], ["all", "all VLANs"], ["except", "all VLANs except the following"], ["none", "no VLANs"], ["remove", "remove VLANs from the current list"]] }]]]]],
@@ -475,6 +497,7 @@ const IFACE = [
     ["switchport", "Set switching mode characteristics", [
       ["mode", "Set trunking mode of the interface", function (S) { return setMode(S, "dynamic auto"); }],
       ["access", "Set access mode characteristics of the interface", [["vlan", "Set VLAN when interface is in access mode", function (S) { return setPort(S, "access", 1); }]]],
+      ["voice", "Voice appliance attributes", [["vlan", "Vlan for voice traffic", function (S) { S.ifs.forEach(function (n) { if (!isSvi(n)) delete S.sw.ports[n].voice; }); return []; }]]],
       ["trunk", "Set trunking characteristics of the interface", [
         ["native", "Set trunking native characteristics when interface is in trunking mode", [["vlan", "Set native VLAN when interface is in trunking mode", function (S) { return setPort(S, "native", 1); }]]],
         ["allowed", "Set allowed VLAN characteristics when interface is in trunking mode", [["vlan", "Set allowed VLANs when interface is in trunking mode", function (S) { return setPort(S, "allowed", "all"); }]]]]],
@@ -833,7 +856,7 @@ function ifList(tokens) {
     if (tokens[i] === ",") { i++; continue; }
     if (/^(both|rx|tx)$/i.test(tokens[i])) break;
     const f = ifName(tokens, i); if (!f || f.err || f.vlan) return null; i += f.used;
-    if (tokens[i] === "-" && /^\d+$/.test(tokens[i + 1] || "")) { const base = f.name.replace(/\d+$/, ""), a0 = +f.name.match(/(\d+)$/)[1], b0 = +tokens[i + 1]; if (b0 < a0) return null; for (let k = a0; k <= b0; k++) { if (PORT_NAMES.indexOf(base + k) < 0) return null; out.push(base + k); } i += 2; }
+    if (tokens[i] === "-" && /^\d+$/.test(tokens[i + 1] || "")) { const base = f.name.replace(/\d+$/, ""), a0 = +f.name.match(/(\d+)$/)[1], b0 = +tokens[i + 1]; if (b0 < a0) return null; for (let k = a0; k <= b0; k++) { if (namesOf(CUR).indexOf(base + k) < 0) return null; out.push(base + k); } i += 2; }
     else out.push(f.name);
   }
   return { list: out, rest: tokens.slice(i) };
@@ -932,9 +955,10 @@ function runningConfig(sw, startup) {
   Object.keys(sw.pcs || {}).map(Number).sort(function (a, b) { return a - b; }).forEach(function (g) { const q = Object.assign({}, PORT_VLAN, sw.pcs[g]); L.push("interface Port-channel" + g);
     if (q.access !== 1) L.push(" switchport access vlan " + q.access); if (q.native !== 1) L.push(" switchport trunk native vlan " + q.native); if (q.allowed !== "all") L.push(" switchport trunk allowed vlan " + vlanText(q.allowed));
     if (q.mode !== "dynamic auto") L.push(" switchport mode " + q.mode); if (q.nonegotiate) L.push(" switchport nonegotiate"); if (q.shutdown) L.push(" shutdown"); L.push("!"); });
-  PORT_NAMES.forEach(function (n) { const raw = sw.ports[n], p = Object.assign({}, PORT_VLAN, raw, raw.routed ? Object.assign({}, PORT_VLAN, { ps: null, atrust: false, dtrust: false }) : {}); L.push("interface " + n); if (p.desc) L.push(" description " + p.desc);
+  namesOf(sw).forEach(function (n) { const raw = sw.ports[n], p = Object.assign({}, PORT_VLAN, raw, raw.routed ? Object.assign({}, PORT_VLAN, { ps: null, atrust: false, dtrust: false }) : {}); L.push("interface " + n); if (p.desc) L.push(" description " + p.desc);
     if (raw.routed) { L.push(" no switchport", raw.ip ? " ip address " + raw.ip + " " + raw.mask : " no ip address"); (raw.helpers || []).forEach(function (h) { L.push(" ip helper-address " + h); }); if (raw.mtu) L.push(" ip mtu " + raw.mtu); if (raw.ospfCost) L.push(" ip ospf cost " + raw.ospfCost); if (raw.ospfPri != null) L.push(" ip ospf priority " + raw.ospfPri); standbyLines(raw, L); }
     if (p.access !== 1) L.push(" switchport access vlan " + p.access);
+    if (p.voice) L.push(" switchport voice vlan " + p.voice);
     if (p.native !== 1) L.push(" switchport trunk native vlan " + p.native);
     if (p.allowed !== "all") L.push(" switchport trunk allowed vlan " + vlanText(p.allowed));
     if (p.mode !== "dynamic auto") L.push(" switchport mode " + p.mode);
@@ -977,7 +1001,7 @@ function ipBrief(sw) {
   const v = status(sw, "Vlan1");
   L.push(pad("Vlan1", 23) + pad(sw.vlan1.ip || "unassigned", 16) + "YES " + pad(sw.vlan1.ip ? "manual" : "unset", 7) + pad(v[0], 22) + (sw.vlan1.shutdown ? "down" : "up"));
   Object.keys(sw.svis || {}).map(Number).sort(function (a, b) { return a - b; }).forEach(function (k) { const s = sw.svis[k], st = status(sw, "Vlan" + k); L.push(pad("Vlan" + k, 23) + pad(s.ip || "unassigned", 16) + "YES " + pad(s.ip ? "manual" : "unset", 7) + pad(st[0], 22) + st[1]); });
-  PORT_NAMES.forEach(function (n) { const s = status(sw, n), p = sw.ports[n], a = p.routed && p.ip; L.push(pad(n, 23) + pad(a ? p.ip : "unassigned", 16) + "YES " + pad(a ? "manual" : "unset", 7) + pad(s[0], 22) + s[1]); });
+  namesOf(sw).forEach(function (n) { const s = status(sw, n), p = sw.ports[n], a = p.routed && p.ip; L.push(pad(n, 23) + pad(a ? p.ip : "unassigned", 16) + "YES " + pad(a ? "manual" : "unset", 7) + pad(s[0], 22) + s[1]); });
   return L;
 }
 /* ------------------------------------------------------------ spanning tree, Level 4 (the topology is the simulation's: stp.js) */
@@ -1047,7 +1071,7 @@ export function hostKey(sw) {
 /* what each SFP module reads about itself (digital optical monitoring): it sends light whatever happens; it receives
    only what the far end sends it on a wavelength it can hear. -40 dBm is no light at all */
 function transceivers(sw) {
-  const pad = function (s, n) { return (s + " ".repeat(n)).slice(0, n); }, rows = PORT_NAMES.filter(function (n) { return sw.links[n] && sw.links[n].module; });
+  const pad = function (s, n) { return (s + " ".repeat(n)).slice(0, n); }, rows = namesOf(sw).filter(function (n) { return sw.links[n] && sw.links[n].module; });
   if (!rows.length) return ["% No transceivers found: every SFP slot is empty."];
   const L = ["                                    Optical   Optical", "           Temperature  Voltage     Tx Power  Rx Power", "Port       (Celsius)    (Volts)     (dBm)     (dBm)", "---------  -----------  ----------  --------  --------"];
   rows.forEach(function (n) { const l = sw.links[n]; if (l.unsupported) { L.push(pad(short(n), 11) + "% Unsupported transceiver (" + l.module + "): no readings"); return; } L.push(pad(short(n), 11) + pad("33.8", 13) + pad("3.29", 12) + pad("-5.6", 10) + (l.light ? "-6.1" : "-40.0") + (l.light ? "" : "    (no light received)")); });
@@ -1055,14 +1079,14 @@ function transceivers(sw) {
 }
 function inventory(sw) {
   const L = ['NAME: "1", DESCR: "MSW-2800G 24 x 10/100/1000 + 4 x SFP"', "PID: MSW-2800G       , VID: V01  , SN: ████████", ""];
-  PORT_NAMES.forEach(function (n) { const l = sw.links[n]; if (l && l.module) L.push('NAME: "' + n + '", DESCR: "' + l.module + ' SFP' + (l.unsupported ? "+ (not supported in this slot)" : "") + '"', "PID: " + l.pid + (l.unsupported ? "" : "") + "   , VID: V01  , SN: ████████", ""); });
+  namesOf(sw).forEach(function (n) { const l = sw.links[n]; if (l && l.module) L.push('NAME: "' + n + '", DESCR: "' + l.module + ' SFP' + (l.unsupported ? "+ (not supported in this slot)" : "") + '"', "PID: " + l.pid + (l.unsupported ? "" : "") + "   , VID: V01  , SN: ████████", ""); });
   return L;
 }
 /* show interfaces status err-disabled (CP-15): each err-disabled port with the reason, as the real one lists them */
 function ifErrDisabled(sw) {
   const pad = function (s, n) { return (s + " ".repeat(n)).slice(0, n); };
   const L = [pad("Port", 10) + pad("Name", 19) + pad("Status", 13) + pad("Reason", 18) + "Err-disabled Vlans"];
-  PORT_NAMES.forEach(function (n) {
+  namesOf(sw).forEach(function (n) {
     const p = sw.ports[n], l = sw.links[n]; if (p.shutdown) return;
     const why = errDisabled(sw, n) ? (sw.psRun[n].why === "bpduguard" ? "bpduguard" : "psecure-violation") : l && l.unsupported ? "gbic-invalid" : null;
     if (why) L.push(pad(short(n), 10) + pad(p.desc, 19) + pad("err-disabled", 13) + why);
@@ -1072,22 +1096,22 @@ function ifErrDisabled(sw) {
 function ifStatus(sw) {
   const pad = function (s, n) { return (s + " ".repeat(n)).slice(0, n); };
   const L = [pad("Port", 10) + pad("Name", 19) + pad("Status", 13) + pad("Vlan", 11) + pad("Duplex", 7) + pad("Speed", 7) + "Type"];
-  PORT_NAMES.forEach(function (n) {
+  namesOf(sw).forEach(function (n) {
     const p = sw.ports[n], l = sw.links[n], st = status(sw, n), up = st[0] === "up";
     const ng = up ? negotiated(p, l) : null;
     const dx = up ? (ng.auto.duplex ? "a-" : "") + ng.duplex : p.duplex === "auto" ? "auto" : p.duplex;
-    const sp = up ? (ng.auto.speed ? "a-" : "") + ng.speed : p.speed === "auto" ? "auto" : p.speed;
-    L.push(pad(short(n), 10) + pad(p.desc, 19) + pad(p.shutdown ? "disabled" : errDisabled(sw, n) || (l && l.unsupported) ? "err-disabled" : up ? (spanDest(sw, n) ? "monitoring" : "connected") : "notconnect", 13) + pad(vlanCol(sw, n, up), 11) + pad(dx, 7) + pad(sp, 7) + (p.sfp ? (l && l.module ? l.module : "Not Present") : "10/100/1000BaseTX"));
+    const sp = up ? (ng.auto.speed ? "a-" : "") + spTxt(ng.speed) : p.speed === "auto" ? "auto" : p.speed;
+    L.push(pad(short(n), 10) + pad(p.desc, 19) + pad(p.shutdown ? "disabled" : errDisabled(sw, n) || (l && l.unsupported) ? "err-disabled" : up ? (spanDest(sw, n) ? "monitoring" : "connected") : "notconnect", 13) + pad(vlanCol(sw, n, up), 11) + pad(dx, 7) + pad(sp, 7) + (p.sfp ? (l && l.module ? l.module : "Not Present") : p.max === 100 ? "10/100BaseTX" : "10/100/1000BaseTX"));
   });
   return L;
 }
 function ifDetail(sw, n) {
   const p = sw.ports[n], l = sw.links[n], st = status(sw, n), up = st[0] === "up", ng = up ? negotiated(p, l) : null, c = (l && (l.counters || (up ? mismatchCounters(p, l) : null))) || {};
   const L = [n + " is " + st[0] + ", line protocol is " + st[1] + (up ? " (connected)" : p.shutdown ? " (disabled)" : errDisabled(sw, n) ? " (err-disabled)" : " (notconnect)"),
-    "  Hardware is Gigabit Ethernet, address is " + sw.mac + " (bia " + sw.mac + ")"];
+    "  Hardware is " + famOf(n).hw + ", address is " + sw.mac + " (bia " + sw.mac + ")"];
   if (p.desc) L.push("  Description: " + p.desc);
   L.push("  MTU " + (sw.jumboRun || 1500) + " bytes, BW " + (up ? ng.speed * 1000 : 1000000) + " Kbit/sec, DLY 10 usec,",
-    "  " + (up ? (ng.duplex === "full" ? "Full" : "Half") + "-duplex, " + ng.speed + "Mb/s" : "Auto-duplex, Auto-speed") + ", media type is " + (p.sfp ? "SFP" : "10/100/1000BaseTX"),
+    "  " + (up ? (ng.duplex === "full" ? "Full" : "Half") + "-duplex, " + (String(ng.speed) === "10000" ? "10Gb/s" : ng.speed + "Mb/s") : "Auto-duplex, Auto-speed") + ", media type is " + (p.sfp ? (p.rates && p.rates.indexOf(10000) >= 0 ? "SFP+" : "SFP") : p.max === 100 ? "10/100BaseTX" : "10/100/1000BaseTX"),
     "  5 minute input rate " + (up ? c.rate || 2000 : 0) + " bits/sec, " + (up ? 3 : 0) + " packets/sec",
     "     " + (c.input || (up ? 182311 : 0)) + " packets input, " + (c.inbytes || (up ? 22740118 : 0)) + " bytes, 0 no buffer",
     "     " + (c.runts || 0) + " runts, " + ((l && l.giants) || 0) + " giants, 0 throttles",
@@ -1105,7 +1129,7 @@ function vlanTable(sw, only) {
   fix(sw); const pad = function (x, k) { return (x + " ".repeat(k)).slice(0, k); };
   const L = [pad("VLAN", 5) + pad("Name", 33) + pad("Status", 10) + "Ports", "---- -------------------------------- --------- -------------------------------"];
   (only || Object.keys(sw.vlans).map(Number).sort(function (a, b) { return a - b; })).forEach(function (v) {
-    const ports = PORT_NAMES.filter(function (n) { const up = status(sw, n)[0] === "up"; return carries(sw, n).mode === "access" && sw.ports[n].access === v && !(up && carries(sw, n).mode === "trunk"); }).map(short);
+    const ports = namesOf(sw).filter(function (n) { const up = status(sw, n)[0] === "up"; return carries(sw, n).mode === "access" && (sw.ports[n].access === v || sw.ports[n].voice === v) && !(up && carries(sw, n).mode === "trunk"); }).map(short);
     const lines = []; for (let i = 0; i < ports.length; i += 4) lines.push(ports.slice(i, i + 4).join(", "));
     L.push(pad(String(v), 5) + pad(sw.vlans[v].name, 33) + pad("active", 10) + (lines[0] || ""));
     lines.slice(1).forEach(function (x) { L.push(" ".repeat(48) + x); });
@@ -1115,13 +1139,26 @@ function vlanTable(sw, only) {
 /* show interfaces trunk: the ports running as trunks, and what each carries */
 function trunks(sw) {
   fix(sw); const pad = function (x, k) { return (x + " ".repeat(k)).slice(0, k); };
-  const T = PORT_NAMES.filter(function (n) { return status(sw, n)[0] === "up" && carries(sw, n).mode === "trunk"; });
+  const T = namesOf(sw).filter(function (n) { return status(sw, n)[0] === "up" && carries(sw, n).mode === "trunk"; });
   if (!T.length) return [];
   const mode = function (p) { return p.mode === "trunk" ? (p.nonegotiate ? "on (no DTP)" : "on") : p.mode === "dynamic desirable" ? "desirable" : "auto"; };
   const L = [pad("Port", 12) + pad("Mode", 17) + pad("Encapsulation", 15) + pad("Status", 14) + "Native vlan"];
   T.forEach(function (n) { L.push(pad(short(n), 12) + pad(mode(sw.ports[n]), 17) + pad("802.1q", 15) + pad("trunking", 14) + sw.ports[n].native); });
   L.push("", pad("Port", 12) + "Vlans allowed on trunk"); T.forEach(function (n) { L.push(pad(short(n), 12) + vlanText(sw.ports[n].allowed)); });
   L.push("", pad("Port", 12) + "Vlans allowed and active in management domain"); T.forEach(function (n) { const c = carries(sw, n), a = c.tagged.concat(c.untagged != null ? [c.untagged] : []).sort(function (x, y) { return x - y; }); L.push(pad(short(n), 12) + vlanText(a)); });
+  return L;
+}
+/* The Hephaestian Chaos, 28 December 2026: show power inline: what each PoE port gives the device on it (a phone, an access point, a
+   camera), by the class the device asks for, and how much of the switch's budget is left. A port that's shut or has no link gives none */
+function poeTable(sw) {
+  const P = namesOf(sw).filter(function (n) { return sw.ports[n].poe; }); if (!P.length) return ["% Invalid input detected at '^' marker.", "  (this switch gives no power over its ports)"];
+  const pad = function (x, k) { return (String(x) + " ".repeat(k)).slice(0, k); }, lpad = function (x, k) { return (" ".repeat(k) + x).slice(-k); };
+  const on = function (n) { const l = sw.links[n]; return !!(l && l.poe && !sw.ports[n].shutdown && status(sw, n)[0] === "up"); };
+  const used = P.reduce(function (t, n) { return t + (on(n) ? sw.links[n].poe.w : 0); }, 0), budget = sw.poeBudget || 0;
+  const L = ["Module   Available     Used     Remaining", "          (Watts)     (Watts)    (Watts)", "------   ---------   --------   ---------",
+    pad("1", 6) + lpad(budget.toFixed(1), 12) + lpad(used.toFixed(1), 11) + lpad((budget - used).toFixed(1), 12),
+    "Interface Admin  Oper       Power   Device              Class Max", "                           (Watts)", "--------- ------ ---------- ------- ------------------- ----- ----"];
+  P.forEach(function (n) { const u = on(n), w = u ? sw.links[n].poe : null; L.push(pad(short(n), 10) + pad("auto", 7) + pad(u ? "on" : "off", 11) + pad(u ? w.w.toFixed(1) : "0.0", 8) + pad(u ? w.dev : "n/a", 20) + pad(u ? String(w.cls) : "n/a", 6) + sw.ports[n].poe.toFixed(1)); });
   return L;
 }
 /* show interfaces gi0/N switchport */
@@ -1131,13 +1168,13 @@ function switchportOf(sw, n) {
   const nm = function (v) { return v + " (" + (sw.vlans[v] ? sw.vlans[v].name : "Inactive") + ")"; };
   return ["Name: " + short(n), "Switchport: Enabled", "Administrative Mode: " + admin, "Operational Mode: " + (!up ? "down" : c.mode === "trunk" ? "trunk" : "static access"),
     "Administrative Trunking Encapsulation: dot1q", "Operational Trunking Encapsulation: " + (up && c.mode === "trunk" ? "dot1q" : "native"),
-    "Negotiation of Trunking: " + (p.nonegotiate || p.mode === "access" ? "Off" : "On"), "Access Mode VLAN: " + nm(p.access), "Trunking Native Mode VLAN: " + nm(p.native),
+    "Negotiation of Trunking: " + (p.nonegotiate || p.mode === "access" ? "Off" : "On"), "Access Mode VLAN: " + nm(p.access), "Trunking Native Mode VLAN: " + nm(p.native), "Voice VLAN: " + (p.voice ? nm(p.voice) : "none"),
     "Trunking VLANs Enabled: " + (p.allowed === "all" ? "ALL" : vlanText(p.allowed))];
 }
 /* show lldp neighbors [detail]: who's at the far end of each link that's up, as the far end says (links[n].lldp) */
 export function lldpTable(sw, detail, ifs) {
   const pad = function (x, k) { return (String(x) + " ".repeat(k)).slice(0, k); }, rows = [];
-  (ifs || PORT_NAMES).forEach(function (n) { const l = sw.links && sw.links[n]; if (l && l.lldp && (l.up !== false)) rows.push([n, l.lldp]); });
+  (ifs || namesOf(sw)).forEach(function (n) { const l = sw.links && sw.links[n]; if (l && l.lldp && (l.up !== false)) rows.push([n, l.lldp]); });
   if (detail) {
     const L = [];
     rows.forEach(function (r) { L.push("------------------------------------------------", "Local Intf: " + short(r[0]), "Chassis id: " + r[1].id, "Port id: " + short(r[1].port), "System Name: " + r[1].id, "System Description: " + r[1].model, "System Capabilities: " + r[1].caps, "Management Addresses:", "    IP: " + (r[1].addr || "not advertised"), ""); });
@@ -1152,8 +1189,9 @@ function psAddrs(sw, n) { const p = sw.ports[n], P = p.ps, r = (sw.psRun && sw.p
 function psTable(sw) {
   const pad = function (x, k) { return (String(x) + " ".repeat(k)).slice(0, k); }, cap = { shutdown: "Shutdown", restrict: "Restrict", protect: "Protect" };
   const L = ["Secure Port  MaxSecureAddr  CurrentAddr  SecurityViolation  Security Action", "                (Count)       (Count)          (Count)", "---------------------------------------------------------------------------"];
-  PORT_NAMES.forEach(function (n) { const P = sw.ports[n].ps; if (!P || !P.on) return; const r = (sw.psRun && sw.psRun[n]) || { viol: 0 }; L.push(pad("      " + short(n), 13) + String(P.max).padStart(14) + String(psAddrs(sw, n).length).padStart(13) + String(r.viol).padStart(19) + pad("         " + cap[P.viol], 17)); });
-  L.push("---------------------------------------------------------------------------", "Total Addresses in System (excluding one mac per port)     : 0", "Max Addresses limit in System (excluding one mac per port) : 4096");
+  namesOf(sw).forEach(function (n) { const P = sw.ports[n].ps; if (!P || !P.on) return; const r = (sw.psRun && sw.psRun[n]) || { viol: 0 }; L.push(pad("      " + short(n), 13) + String(P.max).padStart(14) + String(psAddrs(sw, n).length).padStart(13) + String(r.viol).padStart(19) + pad("         " + cap[P.viol], 17)); });
+  const extra = namesOf(sw).reduce(function (t, n) { const P = sw.ports[n].ps; return P && P.on ? t + Math.max(0, psAddrs(sw, n).length - 1) : t; }, 0);   /* The Hephaestian Chaos: a desk's phone and computer share a port (E4's ports never held more than one, so it read 0) */
+  L.push("---------------------------------------------------------------------------", "Total Addresses in System (excluding one mac per port)     : " + extra, "Max Addresses limit in System (excluding one mac per port) : 4096");
   return L;
 }
 function psDetail(sw, n) {
@@ -1165,7 +1203,7 @@ function psDetail(sw, n) {
 }
 function psAddresses(sw) {
   const L = ["               Secure Mac Address Table", "-----------------------------------------------------------------------------", "Vlan    Mac Address       Type                          Ports   Remaining Age", "                                                                   (mins)", "----    -----------       ----                          -----   -------------"];
-  let k = 0; PORT_NAMES.forEach(function (n) { const P = sw.ports[n].ps; if (!P || !P.on) return; const v = carries(sw, n).untagged || sw.ports[n].access; psAddrs(sw, n).forEach(function (a) { k++; L.push(String(a.vlan || v).padStart(4) + "    " + a.mac + "    " + (a.type + " ".repeat(30)).slice(0, 30) + (short(n) + "        ").slice(0, 8) + "    -"); }); });
+  let k = 0; namesOf(sw).forEach(function (n) { const P = sw.ports[n].ps; if (!P || !P.on) return; const v = carries(sw, n).untagged || sw.ports[n].access; psAddrs(sw, n).forEach(function (a) { k++; L.push(String(a.vlan || v).padStart(4) + "    " + a.mac + "    " + (a.type + " ".repeat(30)).slice(0, 30) + (short(n) + "        ").slice(0, 8) + "    -"); }); });
   return L.concat(["-----------------------------------------------------------------------------", "Total Addresses in System (excluding one mac per port)     : " + Math.max(0, k - 1), "Max Addresses limit in System (excluding one mac per port) : 4096"]);
 }
 /* show ip dhcp snooping: on or off, its VLANs, and the ports it trusts; the bindings it has learned (sw.snoopBind, kept by the
@@ -1174,7 +1212,7 @@ function snoopSummary(sw) {
   fix(sw); const S = sw.snoop, pad = function (x, k) { return (String(x) + " ".repeat(k)).slice(0, k); };
   const L = ["Switch DHCP snooping is " + (S.on ? "enabled" : "disabled"), "DHCP snooping is configured on following VLANs:", S.vlans.length ? vlanText(S.vlans) : "none", "DHCP snooping is operational on following VLANs:", S.on && S.vlans.length ? vlanText(S.vlans.filter(function (v) { return !!sw.vlans[v]; })) || "none" : "none",
     "Insertion of option 82 is disabled", "Verification of hwaddr field is enabled", "", pad("Interface", 27) + pad("Trusted", 11) + pad("Allow option", 16) + "Rate limit (pps)", pad("-----------------------", 27) + pad("-------", 11) + pad("------------", 16) + "----------------"];
-  PORT_NAMES.forEach(function (n) { if (sw.ports[n].dtrust) L.push(pad(n, 27) + pad("yes", 11) + pad("yes", 16) + "unlimited"); });
+  namesOf(sw).forEach(function (n) { if (sw.ports[n].dtrust) L.push(pad(n, 27) + pad("yes", 11) + pad("yes", 16) + "unlimited"); });
   return L;
 }
 function snoopBindings(sw) {
@@ -1194,13 +1232,13 @@ function daiSummary(sw) {
 function daiInterfaces(sw) {
   const pad = function (x, k) { return (String(x) + " ".repeat(k)).slice(0, k); };
   const L = ["", pad(" Interface", 18) + pad("Trust State", 16) + pad("Rate (pps)", 14) + "Burst Interval", pad(" ---------------", 18) + pad("-----------", 16) + pad("----------", 14) + "--------------"];
-  PORT_NAMES.forEach(function (n) { L.push(pad(" " + short(n), 18) + pad(sw.ports[n].atrust ? "Trusted" : "Untrusted", 16) + pad(sw.ports[n].atrust ? "None" : "15", 14).replace(/^(\S+)/, function (m) { return " ".repeat(Math.max(0, 10 - m.length)) + m; }) + (sw.ports[n].atrust ? "     N/A" : "        1")); });
+  namesOf(sw).forEach(function (n) { L.push(pad(" " + short(n), 18) + pad(sw.ports[n].atrust ? "Trusted" : "Untrusted", 16) + pad(sw.ports[n].atrust ? "None" : "15", 14).replace(/^(\S+)/, function (m) { return " ".repeat(Math.max(0, 10 - m.length)) + m; }) + (sw.ports[n].atrust ? "     N/A" : "        1")); });
   return L;
 }
 function macTable(sw) {
   const L = ["          Mac Address Table", "-------------------------------------------", "", "Vlan    Mac Address       Type        Ports", "----    -----------       --------    -----"];
   const rows = [];
-  PORT_NAMES.forEach(function (n) { const l = sw.links[n]; if (!l || status(sw, n)[0] !== "up") return; const c = carries(sw, n);
+  namesOf(sw).forEach(function (n) { const l = sw.links[n]; if (!l || status(sw, n)[0] !== "up") return; const c = carries(sw, n);
     if (l.macs) l.macs.forEach(function (m) { if (m.vlan === c.untagged || c.tagged.indexOf(m.vlan) >= 0) rows.push([m.vlan, m.mac, n]); });   /* what's been heard through the port, VLAN by VLAN (beyond a trunk, many) */
     else if (l.mac && c.untagged != null) rows.push([c.untagged, l.mac, n]); });
   rows.sort(function (a, b) { return a[0] - b[0]; }).forEach(function (r) { L.push(String(r[0]).padStart(4) + "    " + r[1] + "    DYNAMIC     " + short(r[2])); });
@@ -1293,7 +1331,7 @@ export function motd(sw) { return sw.banner != null ? [""].concat(String(sw.bann
 function wake(S) { return motd(S.sw).concat(S.mode === "login" ? ["", "User Access Verification", ""] : []); }
 /* run one line; returns { out: [lines], prompt, secret: true when the next input is a password (not echoed) } */
 export function exec(S, raw) {
-  raw = String(raw == null ? "" : raw);
+  raw = String(raw == null ? "" : raw); CUR = S.sw;
   if (S.mode === "gone") { const fresh = session(S.sw, { via: S.via, reach: S.reach, tftp: S.tftp, tftpGet: S.tftpGet, live: S.live, via1: S.via1 }); Object.assign(S, fresh); S.fresh = false; return { out: wake(S), prompt: promptOf(S), secret: S.mode === "login" }; }   /* RETURN at "Press RETURN to get started" */
   if (S.fresh) { S.fresh = false; if (!raw.trim()) return { out: wake(S), prompt: promptOf(S), secret: S.mode === "login" }; }
   if (S.pending) return answer(S, raw);
@@ -1374,12 +1412,12 @@ function answer(S, raw) {
     S.pending = null;
     if (t && !/^y/i.test(t) && t !== "") return { out: [], prompt: promptOf(S) };
     reload(S.sw, "reload"); const fresh = session(S.sw, { via: S.via, reach: S.reach, tftp: S.tftp, tftpGet: S.tftpGet, live: S.live, via1: S.via1 }); Object.assign(S, fresh);
-    return { out: ["", "%SYS-5-RELOAD: Reload requested by console. Reload Reason: Reload command.", "", "Loading the system image... [OK]", "", osOf(S.sw).image, S.sw.startup ? "" : "No startup configuration found: starting with factory settings.", ""].concat(banner(S)), prompt: promptOf(S), secret: S.mode === "login" };
+    return { out: ["", "%SYS-5-RELOAD: Reload requested by console. Reload Reason: Reload command.", "", "Loading the system image... [OK]", "", S.sw.image || osOf(S.sw).image, S.sw.startup ? "" : "No startup configuration found: starting with factory settings.", ""].concat(banner(S)), prompt: promptOf(S), secret: S.mode === "login" };
   }
   S.pending = null; return { out: [], prompt: promptOf(S) };
 }
 
-registerOS("switch", { bootUp: function (sw, n) { if (isSvi(n)) sviOf(sw, n).shutdown = false; else sw.ports[n].shutdown = false; }, tree: TREE, prompts: { ifrange: "(config-if-range)#", vlan: "(config-vlan)#" }, keys: CONFIG_KEYS, fresh: function () { return newSwitch(); }, config: runningConfig, image: "MSW-2800G Network Operating System, Version 4.2.1" });
+registerOS("switch", { bootUp: function (sw, n) { if (isSvi(n)) sviOf(sw, n).shutdown = false; else sw.ports[n].shutdown = false; }, tree: TREE, prompts: { ifrange: "(config-if-range)#", vlan: "(config-vlan)#" }, keys: CONFIG_KEYS, fresh: function (sw) { return newSwitch(sw && sw.layout ? { layout: sw.layout, model: sw.model } : {}); }, config: runningConfig, image: "MSW-2800G Network Operating System, Version 4.2.1" });
 /* what another device with this command line (the business router, rtcli.js) builds its own from */
 export const CORE = { CONFIG: CONFIG, EXEC_USER: EXEC_USER, EXEC_PRIV: EXEC_PRIV, SHOW: SHOW, LINE: LINE, typed: typed, pwText: pwText, hashish: hashish, clone: clone, ip4: ip4, isMask: isMask,
   save: save, changed: changed, logout: logout, setTransport: setTransport, applyText: applyText, snapshot: snapshot };
@@ -1392,7 +1430,7 @@ export const CORE = { CONFIG: CONFIG, EXEC_USER: EXEC_USER, EXEC_PRIV: EXEC_PRIV
 export function l3Ifs(sw) {
   fix(sw); const out = [{ name: "Vlan1", ip: sw.vlan1.ip, mask: sw.vlan1.mask, up: !sw.vlan1.shutdown }];
   Object.keys(sw.svis).map(Number).sort(function (a, b) { return a - b; }).forEach(function (v) { const s = sw.svis[v]; out.push({ name: "Vlan" + v, ip: s.ip, mask: s.mask, up: status(sw, "Vlan" + v)[1] === "up" }); });
-  PORT_NAMES.forEach(function (n) { const p = sw.ports[n]; if (p.routed) out.push({ name: n, ip: p.ip || null, mask: p.mask || null, up: status(sw, n)[1] === "up" }); });
+  namesOf(sw).forEach(function (n) { const p = sw.ports[n]; if (p.routed) out.push({ name: n, ip: p.ip || null, mask: p.mask || null, up: status(sw, n)[1] === "up" }); });
   return out;
 }
 /* its routing table (learned: routes a routing protocol worked out, given by the simulation) and the way to an address */
@@ -1549,4 +1587,4 @@ L3_IFACE = wrap(L3_IFACE, ["no", "ip", "address"], function (S, a, raw, was) {
 });
 const L3_TREE = Object.assign({}, TREE, { user: L3_USER, priv: L3_PRIV, config: L3_CONFIG, if: L3_IFACE, ifrange: L3_IFACE, router: L3_ROUTER });
 registerOS("l3switch", { bootUp: function (sw, n) { if (isSvi(n)) sviOf(sw, n).shutdown = false; else sw.ports[n].shutdown = false; }, tree: L3_TREE, prompts: { ifrange: "(config-if-range)#", vlan: "(config-vlan)#", router: "(config-router)#" },
-  keys: CONFIG_KEYS.concat(["routing", "routes", "ospf"]), fresh: function () { return newSwitch({ l3: true }); }, config: runningConfig, image: "MSW-3900X Network Operating System, Version 4.2.1" });
+  keys: CONFIG_KEYS.concat(["routing", "routes", "ospf"]), fresh: function (sw) { return newSwitch(sw && sw.layout ? { l3: true, layout: sw.layout, model: sw.model } : { l3: true }); }, config: runningConfig, image: "MSW-3900X Network Operating System, Version 4.2.1" });

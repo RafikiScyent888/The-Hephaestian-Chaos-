@@ -5,17 +5,19 @@
    What's in it (the owner's notes for Building 2, 22 December 2026, as settled in the plan):
    - two core switches (MSW-3900X) in the MDF, layer 3: every office and security VLAN's gateway, shared by standby (even VLANs led by
      core 1, odd ones by core 2), joined by two links bundled with LACP, routed links to the firewalls and the data centre, OSPF area 0;
-   - the main distribution switch (MSW-3900X, routing off): the trunk to each core, a port toward each of the 12 IDFs, and the two
-     production VLANs handed straight to the production firewall, so they never reach the cores: the two separate networks;
+   - the main distribution switch (an MSW-4800F since slice 2, routing off): the trunk to each core, a fibre trunk to each of the 41
+     switches in the 12 IDFs (b2idf.js), and the two production VLANs handed straight to the production firewall, so they never reach
+     the cores: the two separate networks;
    - the edge firewall (FW-2110) toward both internet lines, and the production firewall (FW-2110), the production network's gateway;
    - Kedalion's data centre in the MDF: two MSW-3900X switches, each tenant's virtual network a VLAN of its own.
    Every VLAN's number is its subnet's third octet: VLAN 40 is 10.20.40.0/24. Routed links are /30s from 10.20.255.0/24. */
-import { newSwitch, session, exec } from "../net/swcli.js";
+import { newSwitch, session, exec, portUp } from "../net/swcli.js";
 import { newFirewall } from "../net/fwcli.js";
 import { newRouter } from "../net/rtcli.js";
 import * as SV from "../net/svc.js";
-import { Sim } from "../net/sim.js";
+import { Sim, swPort } from "../net/sim.js";
 import { lxStart, lxPrompt, lxExec } from "../net/linux.js";
+import { MODELS, CLOSETS, GEAR, closets, closetLines, attachedOf, distAttached, bindingsOf, allowedOf, DIST_COPPER } from "./b2idf.js";
 
 export const B2 = { b: 20, domain: "kedalion.internal", mask: "255.255.255.0", M30: "255.255.255.252" };
 /* the 17 VLANs that carry traffic, as the owner listed them: switches and routers; servers and printers; production wired and wireless;
@@ -81,8 +83,9 @@ export const SERVICES = { pam: ip(110, 40), ntp: ip(110, 10), syslog: ip(110, 10
    feed goes on to Cairn SIEM. Ubuntu 24.04, on data-centre switch 1's port 1 */
 export const INFRA = { id: "dcinfra", host: "kd-infra-01", ip: SERVICES_IP(), port: "1" };
 function SERVICES_IP() { return "10.20.110.10"; }
-/* the IDFs: one port each on the distribution switch, in the order the cabinets are numbered */
-export const IDFS = Array.from({ length: 12 }, function (_, i) { return { n: i + 1, port: String(i + 1), name: "IDF-" + String(i + 1).padStart(2, "0") }; });
+/* the IDFs (slice 2: b2idf.js has their switches): each switch in each closet has its own fibre trunk from the distribution switch */
+export const IDFS = CLOSETS.map(function (c) { return { n: c.n, name: c.name, kind: c.kind, serves: c.serves, switches: closets().switches.filter(function (x) { return x.closet === c; }) }; });
+closets().switches.forEach(function (x) { HOSTS[x.id] = x.host; MGMT[x.id] = x.mgmt; });
 
 const SECRET = "Anvil#Core-2026!", CONSOLE = "Forge*Console88", ADMIN = "netops", ADMIN_PW = "Kd!Netops-SSH-41";
 const swMac = function (hi, lo) { return "00e0.4c" + hi.toString(16).padStart(2, "0") + "." + lo.toString(16).padStart(4, "0"); };
@@ -96,7 +99,7 @@ const lock = function (host, vtyAcl) { return ["hostname " + host, "enable secre
 const services = function () { return ["ntp server " + SERVICES.ntp, "logging host " + SERVICES.syslog, "spanning-tree mode rapid-pvst"]; };
 const vlanLines = function (list) { return list.concat(SPARE_VLANS).flatMap(function (v) { return ["vlan " + v.id, "name " + v.name, "exit"]; }); };
 const trunk = function (ports, allowed, desc) { return ["interface range " + ports].concat(desc ? ["description " + desc] : [], ["switchport trunk native vlan 999", "switchport trunk allowed vlan " + allowed.join(","), "switchport mode trunk", "switchport nonegotiate", "exit"]); };
-const park = function (ports) { return ports.length ? ["interface range " + ports.map(function (p) { return "gi0/" + p; }).join(" , "), "switchport mode access", "switchport access vlan 998", "shutdown", "exit"] : []; };
+const park = function (ports) { return ports.length ? ["interface range " + ports.map(function (p) { return /^\d+$/.test(String(p)) ? "gi0/" + p : p; }).join(" , "), "switchport mode access", "switchport access vlan 998", "shutdown", "exit"] : []; };
 const spareOf = function (used) { const s = []; for (let k = 1; k <= 28; k++) if (used.indexOf(k) < 0) s.push(k); return s; };
 const routedPort = function (port, desc, addr) { return ["interface gi0/" + port, "description " + desc, "no switchport", "ip address " + addr + " " + B2.M30, "no shutdown", "exit"]; };
 const even = function (v) { return v.id % 2 === 0; };
@@ -131,17 +134,29 @@ function core(n) {
   lines.push.apply(lines, park(spareOf(used)));
   return run(sw, lines);
 }
-/* the distribution switch: layer 2 only (routing stays off) */
+/* the distribution switch: an MSW-4800F (slice 2), layer 2 only (routing stays off). Its fibre slots: one per closet switch (Te0/1 to 41,
+   in closet order), the two cores (Te0/47 and 48); its copper ports: the production firewall's two networks, the phone system, the
+   wireless controller */
 function dist() {
-  const sw = newSwitch({ l3: true, mac: swMac(0x20, 0x10) }), all = VLANS.map(function (v) { return v.id; }), office = ROUTED.map(function (v) { return v.id; });
-  const lines = lock(HOSTS.dist).concat(services(), vlanLines(VLANS));
-  lines.push.apply(lines, trunk("gi0/25", office, DESC.core1));
-  lines.push.apply(lines, trunk("gi0/26", office, DESC.core2));
-  IDFS.forEach(function (f) { lines.push.apply(lines, trunk("gi0/" + f.port, all, f.name)); });
-  PROD.forEach(function (v, i) { lines.push("interface gi0/" + (13 + i), "description FW-PROD-" + v.name, "switchport mode access", "switchport access vlan " + v.id, "switchport nonegotiate", "exit"); });
+  const M = MODELS["MSW-4800F"], sw = newSwitch({ l3: true, mac: swMac(0x20, 0x10), layout: M.layout, model: "MSW-4800F", modelText: M.text, image: M.image }), office = ROUTED.map(function (v) { return v.id; });
+  const lines = lock(HOSTS.dist).concat(services(), vlanLines(VLANS), ["spanning-tree vlan 30,31 priority 24576"]);   /* the root for the production VLANs: no core carries them */
+  lines.push.apply(lines, trunk("te0/47", office, DESC.core1));
+  lines.push.apply(lines, trunk("te0/48", office, DESC.core2));
+  closets().switches.forEach(function (x) { lines.push.apply(lines, trunk(x.distPort.toLowerCase(), allowedOf(x.closet), x.host)); });
+  PROD.forEach(function (v, i) { const n = "gi0/" + (1 + i); lines.push("interface " + n, "description " + DIST_COPPER["Gi0/" + (1 + i)].desc, "switchport mode access", "switchport access vlan " + v.id, "switchport nonegotiate", "exit"); });
+  lines.push("interface gi0/3", "description " + DIST_COPPER["Gi0/3"].name, "switchport mode access", "switchport access vlan 70", "switchport nonegotiate", "spanning-tree portfast", "exit");
+  lines.push.apply(lines, trunk("gi0/4", DIST_COPPER["Gi0/4"].trunk, DIST_COPPER["Gi0/4"].name));
   lines.push("interface vlan 10", "description NET-MGMT", "ip address " + MGMT.dist + " " + B2.mask, "no shutdown", "exit", "ip default-gateway " + ip(10, 1));
-  lines.push.apply(lines, park(spareOf([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 25, 26])));
+  const n = closets().switches.length, spare = []; for (let k = n + 1; k <= 46; k++) spare.push("te0/" + k);
+  lines.push.apply(lines, park(spare));
   return run(sw, lines);
+}
+/* a closet switch (b2idf.js): its locks and services as every switch has them, then its own ports */
+function closetSwitch(x) {
+  const M = MODELS[x.model], sw = newSwitch({ l3: M.l3, mac: swMac(0x50 + x.closet.n, x.s), layout: M.layout, model: x.model, modelText: M.text, image: M.image, poeBudget: M.poeBudget });
+  run(sw, lock(x.host).concat(services(), closetLines(x, function (ids) { return vlanLines(VLANS.filter(function (v) { return ids.indexOf(v.id) >= 0; })); })));
+  sw.snoopBind = bindingsOf(x);   /* what its DHCP snooping has seen: the computers' and phones' leases */
+  return sw;
 }
 /* a data-centre switch: n is 1 or 2 */
 function dc(n) {
@@ -175,6 +190,18 @@ function firewall(id, ifs, routes, extra) {
   return fw;
 }
 
+/* the production firewall's rules (slice 2): the floor may reach the Linewright MES server and the site's time and nothing else, every
+   other try logged (the rule that stopped IR-2026-118's beaconing terminal); from the office side, only the MES server may reach the line
+   controllers, on Modbus/TCP (502): the control the CIO and CISO accepted the controllers' risk on */
+export const MES = { ip: ip(123, 20), what: "the Linewright MES server (Rivermark's virtual servers, VLAN 123)" };
+const PROD_RULES = [
+  "access-list PROD-OUT extended permit tcp " + net24(30) + " " + B2.mask + " host " + MES.ip + " eq https",
+  "access-list PROD-OUT extended permit udp " + net24(30) + " " + B2.mask + " host " + SERVICES.ntp + " eq ntp",
+  "access-list PROD-OUT extended deny ip any any log", "access-group PROD-OUT in interface prodwired",
+  "access-list WIFI-OUT extended permit tcp " + net24(31) + " " + B2.mask + " host " + MES.ip + " eq https",
+  "access-list WIFI-OUT extended deny ip any any log", "access-group WIFI-OUT in interface prodwifi",
+  "access-list OFFICE-IN extended permit tcp host " + MES.ip + " " + net24(30) + " " + B2.mask + " eq 502",
+  "access-group OFFICE-IN in interface office", "access-group OFFICE-IN in interface office2"];
 /* the edge router (BR-4200): both lines, the translation onto Kedalion's block, BGP to both providers (Crosswater preferred by weight) */
 function edgeRouter() {
   const rt = newRouter({ mac: swMac(0x40, 1) }), X = EDGE.xw, H = EDGE.hc, K = EDGE.block, S = session(rt);
@@ -223,12 +250,13 @@ export function makeB2() {
     { port: "GigabitEthernet0/1", desc: "KD-B2-CORE2", name: "office2", sec: 50, ip: p2.ib, mask: B2.M30 },
     { port: "GigabitEthernet0/2", desc: "PROD-WIRED", name: "prodwired", sec: 100, ip: ip(30, 1), mask: B2.mask },
     { port: "GigabitEthernet0/3", desc: "PROD-WIFI", name: "prodwifi", sec: 100, ip: ip(31, 1), mask: B2.mask }
-  ], ["office 0.0.0.0 0.0.0.0 " + p1.ia, "office2 0.0.0.0 0.0.0.0 " + p2.ia + " 2"]);
+  ], ["office 0.0.0.0 0.0.0.0 " + p1.ia, "office2 0.0.0.0 0.0.0.0 " + p2.ia + " 2"], PROD_RULES);
   /* the cores' and the distribution switch's fibre: 1000BASE-SX modules in the SFP slots (the MSW-3900X's slots take 1 Gb/s modules), OM3 multimode between them in the MDF's racks */
+  const distSlots = function () { const o = { "Te0/47": SR, "Te0/48": SR }; closets().switches.forEach(function (x) { o[x.distPort] = SR; }); return o; };
   const SR = "1000BASE-SX", swd = function (id, label, sub, sw, sfp) { return Object.assign({ id: id, kind: "mswitch", label: label, sub: sub, on: true, mac: sw.mac, sw: sw }, sfp ? { sfp: sfp } : {}); };
   const devices = {
     core1: swd("core1", "Core switch 1", "MSW-3900X", core(1), { SFP1: SR, SFP2: null, SFP3: null, SFP4: null }), core2: swd("core2", "Core switch 2", "MSW-3900X", core(2), { SFP1: SR, SFP2: null, SFP3: null, SFP4: null }),
-    dist: swd("dist", "Distribution switch", "MSW-3900X", dist(), { SFP1: SR, SFP2: SR, SFP3: null, SFP4: null }),
+    dist: Object.assign(swd("dist", "Distribution switch", "MSW-4800F", dist(), distSlots()), { attached: distAttached() }),
     dc1: swd("dc1", "Data-centre switch 1", "MSW-3900X", dc(1)), dc2: swd("dc2", "Data-centre switch 2", "MSW-3900X", dc(2)),
     fwedge: { id: "fwedge", kind: "brouter", fw: true, label: "Edge firewall", sub: "FW-2110", on: true, sw: fwedge },
     fwprod: { id: "fwprod", kind: "brouter", fw: true, label: "Production firewall", sub: "FW-2110", on: true, sw: fwprod },
@@ -237,21 +265,27 @@ export function makeB2() {
     cmhc: { id: "cmhc", kind: "ont", isp: "isp2", label: "Halloway Cable's modem (bridged)", sub: EDGE.hc.term, on: true },
     [INFRA.id]: infraServer()
   };
+  closets().switches.forEach(function (x) { devices[x.id] = Object.assign(swd(x.id, x.closet.name + " switch " + x.s, x.model, closetSwitch(x), { [x.uplink]: SR }), { attached: attachedOf(x), closet: x.closet }); });
   /* every device last restarted in the November maintenance window (Sunday 15 November 2026, 06:02), six weeks before the chair's
      10:42 on 28 December */
+  /* each switch's serial number, as on its label (the engine leaves it blank) */
+  Object.keys(devices).forEach(function (id, i) { const x = devices[id]; if (x.kind === "mswitch") x.sw.serial = "KDN" + (2614 + (i % 9)) + "A" + String(4000 + ((i * 7919) % 6000)).padStart(4, "0"); });
   Object.keys(devices).forEach(function (id) { const x = devices[id]; if (!x.sw) return; x.sw.uptimeFixed = x.fw ? "43 days 4 hours" : "6 weeks, 1 day, 4 hours, 40 minutes"; });
   const cab = function (id, a, ap, b, bp, kind) { const c = { id: id, kind: kind || "cat6", a: { dev: a, port: ap, seated: true }, b: { dev: b, port: bp, seated: true }, cond: "good", length: 3 };
     if (kind === "fibre") Object.assign(c, { fiber: "MMF", jacket: "OM3 50/125 µm MULTIMODE", polarity: "ab" }); return c; };
   const cables = [cab("c-core-21", "core1", "21", "core2", "21"), cab("c-core-22", "core1", "22", "core2", "22"), cab("c-dc-21", "dc1", "21", "dc2", "21"), cab("c-dc-22", "dc1", "22", "dc2", "22"),
-    cab("c-core1-dist", "core1", "SFP1", "dist", "SFP1", "fibre"), cab("c-core2-dist", "core2", "SFP1", "dist", "SFP2", "fibre"),
-    cab("c-dist-prod30", "dist", "13", "fwprod", "Gi0/2"), cab("c-dist-prod31", "dist", "14", "fwprod", "Gi0/3")];
+    cab("c-core1-dist", "core1", "SFP1", "dist", "Te0/47", "fibre"), cab("c-core2-dist", "core2", "SFP1", "dist", "Te0/48", "fibre"),
+    cab("c-dist-prod30", "dist", "Gi0/1", "fwprod", "Gi0/2"), cab("c-dist-prod31", "dist", "Gi0/2", "fwprod", "Gi0/3")];
+  /* each closet switch's fibre home run to the MDF, OM3 multimode in the risers: its length as the cable survey measured it */
+  closets().switches.forEach(function (x) { const c = cab("c-" + x.id, x.id, x.uplink, "dist", x.distPort, "fibre"); c.length = 40 + ((x.closet.n * 37 + x.s * 11) % 110); cables.push(c); });
   LINKS.forEach(function (l, i) { cables.push(cab("c-link-" + i, l.a, l.ap, l.b, l.bp)); });
   cables.push(cab("c-xw", "ontxw", "ETH", "edge", "Gi0/0"), cab("c-hc", "cmhc", "ETH", "edge", "Gi0/1"), cab("c-edge-fw", "edge", "Gi0/2", "fwedge", "Gi0/0"), cab("c-infra", INFRA.id, "eno1", "dc1", INFRA.port));
-  const rooms = {}; Object.keys(devices).forEach(function (id) { rooms[id] = "mdf"; });
+  const rooms = {}, roomNames = { mdf: "MDF (Building 2)" }; Object.keys(devices).forEach(function (id) { const x = devices[id]; rooms[id] = x.closet ? "idf" + String(x.closet).padStart(2, "0") : "mdf"; });
+  CLOSETS.forEach(function (c) { roomNames["idf" + String(c.n).padStart(2, "0")] = c.name + " (Building 2)"; });
   const prov = function (P) { return { name: P.name, up: true, outage: false, gw: P.peer, core: P.core, peer: P.peer, cust: P.ours, mask: P.mask, dns: [],
     bgp: { as: P.as, peer: P.peer, rid: P.core, cust: P.ours, custAs: EDGE.as } }; };
   return { seed: 2, site: "chaos-b2", isp: prov(EDGE.xw), isp2: prov(EDGE.hc),
-    date: { day: "Dec 28", dow: "Mon", year: "2026" }, setupAt: "Dec 21 06:01", portPaths: true, devices: devices, cables: cables, neighbours: [], ports: {}, rooms: rooms, roomNames: { mdf: "MDF (Building 2)" }, extra: { build: true } };
+    date: { day: "Dec 28", dow: "Mon", year: "2026" }, setupAt: "Dec 21 06:01", portPaths: true, devices: devices, cables: cables, neighbours: [], ports: {}, rooms: rooms, roomNames: roomNames, extra: { build: true } };
 }
 
 /* a read-only look at a switch, router or firewall, as the CIO's chair has it: signed in through Strongroom PAM with a view-only account,
@@ -260,7 +294,23 @@ export function makeB2() {
 const CHANGES = /^\s*(conf|configure|copy|write|wr\b|reload|erase|delete|clear|debug|undebug|no\b|crypto|tclsh|format|send|setup|terminal|test|traceroute|telnet|ssh)\b/i;
 export const READ_ONLY = ["% Read-only session: the CIO's chair looks but doesn't change.", "  Changes go through the change board, with a request, a rollback plan and an approval."];
 const syncOf = function (sim, id) { return sim.d[id].kind === "brouter" ? sim.syncRouter(id) : sim.syncSwitch(id); };
-const reachFrom = function (sim, id) { return function (to) { const r = sim.route(id, to); if (r.fail) return false; if (r.local || r.routed) { const k = sim.d[r.owner[0]].kind; return !(k === "pc" || k === "laptop"); } return !!(r.internet || r.modem); }; };
+/* what's plugged into the closets isn't a host in the engine (slice 2): an address of one answers a ping when the route gets as far as
+   its network (the last router asking ARP for it), a layer 2 path joins that router to the closet switch in the device's VLAN, its port is
+   up, and the device answers pings at all (a Windows desk computer doesn't, by default) */
+let STUB_IPS = null;
+export function stubAt(addr) {
+  if (!STUB_IPS) { STUB_IPS = {}; closets().switches.forEach(function (x) { Object.keys(x.ports).forEach(function (n) { const p = x.ports[n]; STUB_IPS[p.ip] = { sw: x.id, port: n, vlan: p.vlan, kind: p.kind, name: p.name }; if (p.phone) STUB_IPS[p.phone.ip] = { sw: x.id, port: n, vlan: 70, kind: "phone", name: p.phone.name }; }); });
+    ["Gi0/3", "Gi0/4"].forEach(function (n) { const p = DIST_COPPER[n]; STUB_IPS[p.ip] = { sw: "dist", port: n, vlan: p.vlan, kind: p.kind, name: p.name }; }); }
+  return STUB_IPS[addr] || null;
+}
+export function stubAnswers(sim, from, addr) {
+  const t = stubAt(addr); if (!t) return null;
+  const r = sim.route(from, addr); if (!(r.fail === "no-reply" && r.why === "arp") && !(r.fail === "host-unreachable" && r.next === addr)) return false;   /* asked for by the last router, or by a switch on the same network */
+  const owner = r.at || from, x = sim.d[t.sw], view = Object.assign({}, x.sw, { links: sim.switchLinks(t.sw) });
+  if (!portUp(view, swPort(t.port)) || !sim.l2Path(sim.vnode(owner, t.vlan), sim.vnode(t.sw, t.vlan))) return false;
+  return !!GEAR[t.kind].answers;
+}
+const reachFrom = function (sim, id) { return function (to) { const st = stubAnswers(sim, id, to); if (st !== null) return st; const r = sim.route(id, to); if (r.fail) return false; if (r.local || r.routed) { const k = sim.d[r.owner[0]].kind; return !(k === "pc" || k === "laptop"); } return !!(r.internet || r.modem); }; };
 export function viewSession(sim, id) {
   const x = sim.d[id]; syncOf(sim, id);
   const S = session(x.sw, { via: "vty", reach: reachFrom(sim, id), live: x.kind === "brouter" ? sim.rtLive(id) : sim.swLive(id) }); S.mode = "priv"; S.pending = null; S.fresh = false;

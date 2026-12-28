@@ -1,6 +1,7 @@
 /* the vulnerability register: every finding since the first full scan, filtered, and each one opened to its CVSS vector explained */
 import { register, summary, KINDS, SLA_DAYS, TODAY, FIRST_SCAN, METRIC_NAMES, cvss31, isOpen, TOTAL } from "../kd/vulns.js";
 import { esc, n, pill, sev, who, whoRole, section, head, table, kpi } from "./ui.js";
+import { whereIs } from "../kd/b2idf.js";
 
 const STATUS_PILL = { Open: "bad", "In remediation": "warn", "Risk accepted": "info", Closed: "ok" };
 export function statusPill(f) { return pill(STATUS_PILL[f.status], f.status) + (f.overdue ? " " + pill("bad", "Past its fix-by date") : ""); }
@@ -81,7 +82,11 @@ export function renderOne(id) {
   const K = KINDS[f.kind], c = cvss31(K.vector), m = c.metrics;
   const rows = Object.keys(METRIC_NAMES).map(function (k) { return [esc(METRIC_NAMES[k][0]), '<span class="mono">' + k + ":" + m[k] + "</span> " + esc(METRIC_NAMES[k][1][m[k]]), esc(MEANS[k][m[k]])]; });
   const vec = table("The base metrics", [{ t: "Metric" }, { t: "Value" }, { t: "What it means here" }], rows, { rowHead: true });
-  const facts = '<dl class="facts"><dt>Asset</dt><dd class="mono">' + esc(f.asset) + "</dd><dt>Kind</dt><dd>" + esc(f.cls) + "</dd><dt>Where</dt><dd>" + esc(BLD[f.building]) + "</dd><dt>Found</dt><dd>" + day(f.found) + " by " + esc(K.found) + "</dd>" +
+  const w = f.building === 2 ? whereIs(f.asset) : null;   /* in Building 2's closets: the switch, or the switch and port it's on */
+  const at = !w ? "" : w.port ? '<dt>Plugged into</dt><dd class="lk"><span>Port <span class="mono">' + esc(w.port) + '</span> of</span> <a href="#/device/' + w.sw.id + '">' + esc(w.sw.closet.name + " switch " + w.sw.s) + "</a>" + (w.p.name !== f.asset ? " <span>(wired to door controller " + esc(w.p.name) + ")</span>" : "") + "</dd>"
+    : f.cls === "MSW-1100" && w.sw.model !== "MSW-1100" ? '<dt>There now</dt><dd class="lk"><span>Replaced by an ' + esc(w.sw.model) + ':</span> <a href="#/device/' + w.sw.id + '">' + esc(w.sw.closet.name + " switch " + w.sw.s) + "</a></dd>"
+    : '<dt>Its page</dt><dd class="lk"><a href="#/device/' + w.sw.id + '">' + esc(w.sw.closet.name + " switch " + w.sw.s) + "</a> <span>with its own command line</span></dd>";
+  const facts = '<dl class="facts"><dt>Asset</dt><dd class="mono">' + esc(f.asset) + "</dd>" + at + "<dt>Kind</dt><dd>" + esc(f.cls) + "</dd><dt>Where</dt><dd>" + esc(BLD[f.building]) + "</dd><dt>Found</dt><dd>" + day(f.found) + " by " + esc(K.found) + "</dd>" +
     "<dt>Fix by</dt><dd>" + (f.status === "Risk accepted" ? "&mdash; (risk accepted)" : day(f.due) + " (" + SLA_DAYS[f.severity] + " days, " + f.severity + ")") + "</dd><dt>Status</dt><dd>" + statusPill(f) + (f.closed ? " " + day(f.closed) : "") + "</dd>" +
     (f.note ? "<dt>Note</dt><dd>" + esc(f.note) + "</dd>" : "") + "<dt>Owner</dt><dd>" + whoRole(f.owner) + "</dd><dt>Weakness</dt><dd>" + esc(K.cwe) + " (MITRE&rsquo;s list of weakness types)</dd></dl>";
   const how = '<ol class="steps"><li>The impact, from confidentiality, integrity and availability: <b>' + c.impact.toFixed(1) + "</b></li><li>How exploitable it is, from the attack vector, complexity, privileges and user interaction: <b>" + c.exploitability.toFixed(1) + "</b></li>" +

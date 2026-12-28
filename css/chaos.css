@@ -192,6 +192,7 @@ details.more>summary{cursor:pointer;font-weight:700;color:var(--link);padding:6p
 details.more>summary:hover{text-decoration:underline}
 ul.plain{list-style:none;margin:0;padding:0;display:grid;gap:6px}
 ul.cols{grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:6px 20px}
+ul.lines li,dd.lk{display:flex;flex-wrap:wrap;gap:2px 14px;align-items:baseline}   /* a label and its link: the link's focus ring clears the label (it touched it at one space's width, 1.21:1) */
 .objs{list-style:none;margin:14px 0 0;padding:10px 0 0;border-top:1px dashed var(--line);display:flex;flex-wrap:wrap;gap:6px;font-size:14px}
 .objs li{background:var(--bp);border:1px solid #3a5f96;border-radius:4px;padding:3px 8px;color:var(--ink)}
 .objs .ex{font-weight:700;color:var(--y)}
@@ -252,6 +253,7 @@ svg.net .dev .t1{text-decoration:underline;text-decoration-thickness:1px;text-un
 button.cmd{background:var(--panel2);color:var(--ink);border:2px solid var(--steel);border-radius:4px;padding:6px 10px;cursor:pointer;font-size:15px}
 button.cmd:hover{border-color:var(--y)}
 pre.cfg{background:#0b0c0e;color:#e8eaed;border:1px solid var(--line);border-radius:4px;padding:12px 14px;max-height:520px;overflow:auto;font-size:15px;line-height:1.45;margin:8px 0 0}
+pre.cfg + *{margin-top:14px}   /* what follows a focusable listing clears its focus ring (a paragraph set flush under it was touched, 1.16:1) */
 /* the 3D model */
 .m3d-wrap{background:#2a2d31;border:1px solid var(--line);border-radius:4px;min-height:120px}
 canvas.m3d{display:block;width:100%;height:auto;cursor:grab}
@@ -287,3 +289,4 @@ td.num{white-space:nowrap}
   dl.facts{grid-template-columns:1fr}
   dl.facts dd{margin-bottom:6px}
 }
+.nowrap{white-space:nowrap}

@@ -10,7 +10,12 @@ hq.html#/device/fwprod
 hq.html#/device/edge
 hq.html#/device/dcinfra
 hq.html#/device/ontxw
+hq.html#/idf/01
+hq.html#/idf/07
+hq.html#/device/i07s1
+hq.html#/device/i07s2
 hq.html#/soc
 hq.html#/vulns
 hq.html#/vulns/KD-V-00001
 hq.html#/vulns/KD-V-00029
+hq.html#/vulns/KD-V-01820

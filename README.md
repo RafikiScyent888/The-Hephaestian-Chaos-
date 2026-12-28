@@ -9,21 +9,24 @@ eight outside tenants across four buildings. Students learn it from the CIO's ch
 Live at **https://rafikiscyent888.github.io/The-Hephaestian-Chaos-/**. The repository keeps its hyphens because GitHub needs them;
 the site never shows them.
 
-## What's here (slice 1)
+## What's here (slices 1 and 2)
 
 - **The CIO's chair** (`hq.html#/`). The department as it runs today, read-only: the risk register, the vulnerability burn-down,
   service levels, changes waiting on the CIO, the people, the tenants, the costs, the lines in and the software.
 - **Building 2** (`#/building/2`). Rivermark Communications and Kedalion's data centre in the MDF, drawn from the running network,
-  from the providers down to the core switches. Each device opens its own page, with:
+  from the providers down to the core switches, the twelve closets (IDFs) and the production floor. Each device opens its own page, with:
   - a read-only command line on the device itself;
   - its running configuration;
-  - a 3D model, from photographs of the real kind of equipment.
+  - a 3D model, from photographs of the real kind of equipment (the closets' switches show a stand-in, said to be one, until
+    photographs of their models come).
+- **The closets** (`#/idf/01` to `#/idf/12`). Each IDF's switches, its fibre runs back to the MDF, and every port in use: desks,
+  phones, cameras, access points, printers, door controllers, and on the floor the line controllers and operator panels.
 - **Security operations** (`#/soc`). The SOC's queues, its sources and some of its incidents. Building 4's cleared SOC is shown
   locked.
 - **The vulnerability register** (`#/vulns`). 3,047 findings since the first full scan, each with a CVSS 3.1 vector and its score
   worked out by the specification's formula. It can be filtered by status, severity, building, kind of asset or words.
 
-Buildings 1, 3 and 4, the IDFs and the production floor come in later slices.
+Buildings 1, 3 and 4 come in later slices.
 
 ## Running it
 
