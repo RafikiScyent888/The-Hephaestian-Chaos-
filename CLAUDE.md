@@ -63,7 +63,7 @@ A static site (no build step; GitHub Pages serves `main`).
 
 ### The design choices made in slice 1
 
-Shown to the owner in the preview. Change any with the owner's word.
+Shown to the owner in the preview and kept (the owner, 28 December 2026: "Keep the choices"). Change any with the owner's word.
 
 - VLANs: core 1 is the gateway for the even VLANs and core 2 for the odd ones, each the other's standby. Production (VLANs 30 and 31)
   is gatewayed by the production firewall and never reaches the cores. Guest is VLAN 80.
