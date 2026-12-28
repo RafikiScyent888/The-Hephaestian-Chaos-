@@ -91,6 +91,9 @@ code,kbd,pre,samp{font-family:var(--mono)}
 .eyebrow{margin:0 0 8px;font-size:14px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--steel)}
 .readonly{background:var(--panel2);border:1px solid var(--line);border-left:4px solid var(--bpline);border-radius:4px;padding:10px 14px;margin:0 0 18px;max-width:90ch}
 .readonly p{margin:0}
+/* a call to action on its own line, clear of the sentence above it (its focus ring would touch the words beside it) */
+p.cta{font-weight:700;margin:10px 0 12px}
+.readonly p.cta{margin:10px 0 0}
 .grid{display:grid;gap:16px}
 .g2{grid-template-columns:repeat(auto-fit,minmax(min(100%,520px),1fr))}
 .g3{grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr))}
@@ -110,6 +113,8 @@ th,td{text-align:left;vertical-align:top;padding:8px 10px;border-bottom:1px soli
 th{font-size:14px;letter-spacing:.06em;text-transform:uppercase;color:var(--steel);white-space:nowrap}
 td.num,th.num{text-align:right}
 caption{text-align:left;color:var(--muted);font-size:15px;padding:0 0 8px}
+/* in a scrolling table the caption sits in from the edge, as the cells do, clear of the focus ring drawn inside the table (found by aaa-focus) */
+.tbl caption{padding:8px 10px}
 .mono{font-family:var(--mono);font-size:15px}
 
 /* status pills: the words always say it; colour and the edge style say it again */
@@ -191,7 +196,11 @@ ul.cols{grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:6
 .objs li{background:var(--bp);border:1px solid #3a5f96;border-radius:4px;padding:3px 8px;color:var(--ink)}
 .objs .ex{font-weight:700;color:var(--y)}
 .tbl{margin:0;border:1px solid var(--line);border-radius:4px}
-.tbl:focus-visible{outline:3px solid var(--y);outline-offset:2px}
+/* a scrolling table takes the focus (so a keyboard can scroll it): its ring sits inside it, clear of the heading above (found by aaa-focus) */
+.tbl:focus-visible{outline:3px solid var(--y);outline-offset:-3px}
+/* a link in running text: its ring hugs it (3px), clear of the spaces either side and the lines above and below; no link is set
+   directly against punctuation (verify/drive.mjs checks), since the ring would touch it (found by aaa-focus) */
+:where(p,li,td,dd,figcaption) a:focus-visible{outline-offset:0}
 .tbl table th[scope=row]{text-transform:none;letter-spacing:normal;font-size:inherit;color:var(--ink);white-space:normal}
 .tbl td .note{max-width:48ch}
 /* Building 2's diagram */
@@ -231,9 +240,16 @@ svg.net .dev .t1{text-decoration:underline;text-decoration-thickness:1px;text-un
 .btn-forge.sm,.btn-plain.sm,.term-in button{font:700 16px var(--body);padding:9px 16px;border-radius:4px;cursor:pointer;min-height:44px}
 .term-in button{background:var(--forge);color:#141517;border:2px solid var(--forge)}
 .term-in button:hover{background:#ffa04a}
-.sugg{list-style:none;margin:0;padding:0;display:grid;gap:8px}
-.sugg li{color:var(--muted)}
-button.cmd{background:var(--panel2);color:var(--ink);border:2px solid var(--steel);border-radius:4px;padding:6px 10px;cursor:pointer;font-size:15px;margin-right:4px}
+.sugg{list-style:none;margin:0;padding:0;display:grid;gap:12px}
+/* each suggestion: the button, then what it shows, in its own column, so a focused button's ring (5px round it) never touches the words
+   (found by aaa-focus: inline, the explanation's second line ran under it). Stacked on a phone. */
+.sugg{grid-template-columns:auto minmax(0,1fr);column-gap:16px}
+.sugg li{color:var(--muted);display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px 16px;align-items:start}
+@supports (grid-template-columns:subgrid){.sugg li{grid-column:1/-1;grid-template-columns:subgrid}}
+.sugg li .cmd{justify-self:start}
+.sugg li .why{padding-top:7px}
+@media (max-width:560px){.sugg{grid-template-columns:minmax(0,1fr);gap:22px}.sugg li{grid-template-columns:minmax(0,1fr);gap:8px}.sugg li .why{padding-top:0}}
+button.cmd{background:var(--panel2);color:var(--ink);border:2px solid var(--steel);border-radius:4px;padding:6px 10px;cursor:pointer;font-size:15px}
 button.cmd:hover{border-color:var(--y)}
 pre.cfg{background:#0b0c0e;color:#e8eaed;border:1px solid var(--line);border-radius:4px;padding:12px 14px;max-height:520px;overflow:auto;font-size:15px;line-height:1.45;margin:8px 0 0}
 /* the 3D model */

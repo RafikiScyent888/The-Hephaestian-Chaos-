@@ -116,7 +116,8 @@ shown to fail on a planted fault first.
   - the register's filters, search, Clear, Show more, a finding's page, Back;
   - Tab to a device in the diagram, Enter opens it, its heading is focused;
   - Easier reading kept across panes and reloads.
-  - 9 plants, each changing one served file.
+  - 10 plants, each changing one served file; also, on every pane and the not-found ones, no link in running text set against
+    punctuation.
 - The program's page checkers, the same as the sim repos'. They were changed here to keep a pane's `#` in the address (the sim repos
   encode it):
   - `aaa-detail.mjs`: AAA as each page opens, desk and phone. It also measures text on an SVG path (the crest's motto) glyph by glyph:
@@ -139,6 +140,15 @@ Faults found by the checks and fixed before going live:
 - the chair's heading showed `&rsquo;` as text;
 - the production firewall's clock suggestion had no explanation;
 - the focus ring on the link above a pane's heading ran into the heading (1.21:1) and the separator beside it: the ring now hugs the
-  link, the heading has room below it, and each separator is its own spaced box.
+  link, the heading has room below it, and each separator is its own spaced box;
+- the ring on a focused scrolling table (Building 2's VLANs and devices) touched the heading above: it sits inside the table now, and
+  the table's caption sits in from the edge as the cells do (inside, the ring had touched the caption, 1.18:1);
+- on each device, the ring round a focused suggestion button ran under the second line of its explanation, set inline beside it: each
+  suggestion is now the button and its explanation in two columns (one above the other on a phone);
+- the ring on a link at the end of a sentence touched the full stop against it, and the space before it (part of the sentence's text
+  box): a call to action is its own line (`p.cta`), with no stop. A link in running text has its ring hugging it, and is never set
+  against punctuation: `verify/drive.mjs` checks every pane, with a plant (`link-against-stop`).
+  A filled focus style (dark on yellow) was tried first and dropped: its edges blend with the panel where a link's box falls on a
+  fractional pixel, which the checker reads as ground.
 
 The local server used while building was `python3 -m http.server` on 127.0.0.1. The checks serve the repository themselves.

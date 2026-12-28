@@ -55,9 +55,9 @@ function show(opts) {
         else location.hash = nh;
       });
     }
-    else { app.innerHTML = '<h1 id="pane-title" tabindex="-1">Not found</h1><p>There&rsquo;s no pane at that address. <a href="#/">Back to the CIO&rsquo;s chair</a>.</p>'; crumbs([CHAIR, ["Not found"]]); title = "Not found"; }
+    else { app.innerHTML = '<h1 id="pane-title" tabindex="-1">Not found</h1><p>There&rsquo;s no pane at that address.</p><p class="cta"><a href="#/">Back to the CIO&rsquo;s chair</a></p>'; crumbs([CHAIR, ["Not found"]]); title = "Not found"; }
   } catch (e) {
-    app.innerHTML = '<h1 id="pane-title" tabindex="-1">Something went wrong</h1><p>This pane didn&rsquo;t open: ' + esc(e.message) + '. <a href="#/">Back to the CIO&rsquo;s chair</a>.</p>'; console.error(e);
+    app.innerHTML = '<h1 id="pane-title" tabindex="-1">Something went wrong</h1><p>This pane didn&rsquo;t open: ' + esc(e.message) + '.</p><p class="cta"><a href="#/">Back to the CIO&rsquo;s chair</a></p>'; console.error(e);
   }
   document.title = title + ": The Hephaestian Chaos"; nav(which);
   const key = p.join("/");
@@ -67,7 +67,7 @@ function show(opts) {
 }
 function notYet(n) {
   return '<header class="pane-head"><div><p class="eyebrow"><a href="#/">The CIO&rsquo;s chair</a></p><h1 id="pane-title" tabindex="-1">Building ' + esc(n || "") + "</h1></div></header>" +
-    '<div class="readonly"><p><b>Not open yet.</b> The lab opens one building at a time: Building 2 first, then Building 1, then 3, then 4 (with clearance). <a href="#/building/2">Go to Building 2</a>.</p></div>';
+    '<div class="readonly"><p><b>Not open yet.</b> The lab opens one building at a time: Building 2 first, then Building 1, then 3, then 4 (with clearance).</p><p class="cta"><a href="#/building/2">Go to Building 2</a></p></div>';
 }
 window.addEventListener("hashchange", function () { show(); });
 show();

@@ -22,6 +22,7 @@ const PLANTS = {
   "heading-not-focused": ["js/app.js", 'if (t && lastKey !== null) t.focus({ preventScroll: true });', 'if (false) 0;'],
   "history-keys-off": ["js/panes/device.js", 'if (e.key === "ArrowUp" && hp > 0)', 'if (false)'],
   "suggestions-dead": ["js/panes/device.js", 'b.addEventListener("click", function () { run(b.dataset.cmd);', 'b.addEventListener("dblclick", function () { run(b.dataset.cmd);'],
+  "link-against-stop": ["js/app.js", '<a href="#/building/2">Go to Building 2</a></p>', '<a href="#/building/2">Go to Building 2</a>.</p>'],
   "nav-not-marked": ["js/app.js", 'if (a.dataset.nav === which) a.setAttribute("aria-current", "page");', 'if (false) 0;']
 };
 const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".mjs": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".png": "image/png", ".woff2": "font/woff2", ".json": "application/json", ".ico": "image/x-icon" };
@@ -55,6 +56,17 @@ async function drive(plantName) {
     for (const [h, title] of PANES) {
       await go(h); const t = await p.evaluate(function () { const h1 = document.querySelector("#pane-title"); return { h1: h1 && h1.textContent.trim(), title: document.title, foot: document.querySelectorAll("#cwp-footer").length }; });
       ok(t.h1 && t.h1.toLowerCase().includes(title.toLowerCase()), h + ": heading " + JSON.stringify(t.h1)); ok(t.title.includes(t.h1 || "?"), h + ": title " + t.title); ok(t.foot === 1, h + ": " + t.foot + " footers");
+    }
+    /* no link in running text is set against punctuation: its focus ring (3px, hugging the link) would touch it. Every pane, and the
+       not-found ones */
+    for (const h of PANES.map(function (x) { return x[0]; }).concat(["#/building/1", "#/device/nothing", "#/vulns/KD-V-99999", "#/nowhere"])) {
+      await go(h); const tight = await p.evaluate(function () { const out = [];
+        for (const a of document.querySelectorAll("#app a, header a, footer a")) { if (!a.closest("p,li,td,dd,figcaption")) continue;
+          const nx = a.nextSibling, pv = a.previousSibling;
+          if (nx && nx.nodeType === 3 && /^[.,;:!?)\]]/.test(nx.textContent)) out.push(a.textContent.trim() + " + " + JSON.stringify(nx.textContent.slice(0, 2)));
+          if (pv && pv.nodeType === 3 && /[(\[]$/.test(pv.textContent)) out.push(JSON.stringify(pv.textContent.slice(-2)) + " + " + a.textContent.trim()); }
+        return out; });
+      ok(!tight.length, h + ": a link set against punctuation: " + tight.join("; "));
     }
     for (const n of [["#/", "cio"], ["#/building/2", "b2"], ["#/soc", "soc"], ["#/vulns", "vulns"]]) {
       await go(n[0]); ok(await p.evaluate(function (w) { const a = document.querySelector('[data-nav="' + w + '"]'); return !!a && a.getAttribute("aria-current") === "page"; }, n[1]), n[0] + ": its nav item isn't marked current");

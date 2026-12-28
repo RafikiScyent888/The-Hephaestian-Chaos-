@@ -77,7 +77,7 @@ const MEANS = {
 };
 export function renderOne(id) {
   const f = register().find(function (x) { return x.id === id; });
-  if (!f) return head('<a href="#/vulns">Vulnerability register</a>', "No such finding", "") + '<p>There&rsquo;s no finding <span class="mono">' + esc(id) + '</span>. <a href="#/vulns">Back to the register</a>.</p>';
+  if (!f) return head('<a href="#/vulns">Vulnerability register</a>', "No such finding", "") + '<p>There&rsquo;s no finding <span class="mono">' + esc(id) + '</span>.</p><p class="cta"><a href="#/vulns">Back to the register</a></p>';
   const K = KINDS[f.kind], c = cvss31(K.vector), m = c.metrics;
   const rows = Object.keys(METRIC_NAMES).map(function (k) { return [esc(METRIC_NAMES[k][0]), '<span class="mono">' + k + ":" + m[k] + "</span> " + esc(METRIC_NAMES[k][1][m[k]]), esc(MEANS[k][m[k]])]; });
   const vec = table("The base metrics", [{ t: "Metric" }, { t: "Value" }, { t: "What it means here" }], rows, { rowHead: true });

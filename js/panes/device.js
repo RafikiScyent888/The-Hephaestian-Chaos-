@@ -38,12 +38,12 @@ const LINES = {
 export function title(sim, id) { const x = sim.d[id]; return x ? x.label : "Not found"; }
 export function render(sim, id) {
   const x = sim.d[id];
-  if (!x) return head('<a href="#/building/2">Building 2</a>', "No such device", "") + '<p>There&rsquo;s no device by that name in Building 2. <a href="#/building/2">Back to Building 2</a>.</p>';
+  if (!x) return head('<a href="#/building/2">Building 2</a>', "No such device", "") + '<p>There&rsquo;s no device by that name in Building 2.</p><p class="cta"><a href="#/building/2">Back to Building 2</a></p>';
   const host = x.sw && x.sw.hostname ? x.sw.hostname : x.host || "";
   const facts = '<dl class="facts"><dt>What it is</dt><dd>' + esc(x.label) + " (" + esc(deviceWord(x)) + ")</dd><dt>Model</dt><dd>" + esc(x.model || x.sub) + "</dd>" + (host ? "<dt>Name</dt><dd class=\"mono\">" + esc(host) + "</dd>" : "") +
     "<dt>Where</dt><dd>Building 2, the MDF</dd><dt>Its job</dt><dd>" + esc(ROLE[id] || "") + "</dd></dl>";
   const term = x.sw || x.kind === "server";
-  const sug = (SUGGEST[id] || []).map(function (s, i) { return '<li><button type="button" class="cmd" data-cmd="' + esc(s[0]) + '"><span class="mono">' + esc(s[0]) + "</span></button> " + esc(s[1]) + "</li>"; }).join("");
+  const sug = (SUGGEST[id] || []).map(function (s, i) { return '<li><button type="button" class="cmd" data-cmd="' + esc(s[0]) + '"><span class="mono">' + esc(s[0]) + "</span></button><span class=\"why\">" + esc(s[1]) + "</span></li>"; }).join("");
   const cli = term ? '<div class="term-wrap"><div class="term" id="term" role="log" aria-live="polite" aria-label="' + esc(host) + '&rsquo;s command line output" tabindex="0"></div>' +
     '<form class="term-in" id="term-form" autocomplete="off"><label for="term-line" class="mono" id="term-prompt"></label><input id="term-line" class="mono" spellcheck="false" autocapitalize="off" aria-describedby="term-help"><button type="submit" class="btn-forge sm">Run</button></form>' +
     '<p class="small" id="term-help">Type a command and press Enter, or pick one below. Up and down bring back earlier commands. Read-only: anything that would change the device is refused.</p></div>' +
