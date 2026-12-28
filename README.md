@@ -1,1 +1,56 @@
-# The-Hephaestian-Chaos-
+# The Hephaestian Chaos
+
+*Forged in Logic. Unleashed in Fury.*
+
+A hands-on lab for the Cyber Warrior Program, for the Supplementary tile. It covers **Network+ (N10-009)**, **Security+ (V8)** and
+**CySA+ (CS0-004)** in one made-up enterprise: Kedalion Industries, a contract electronics maker that owns its site and runs IT for
+eight outside tenants across four buildings. Students learn it from the CIO's chair down to the cable.
+
+Live at **https://rafikiscyent888.github.io/The-Hephaestian-Chaos-/**. The repository keeps its hyphens because GitHub needs them;
+the site never shows them.
+
+## What's here (slice 1)
+
+- **The CIO's chair** (`hq.html#/`). The department as it runs today, read-only: the risk register, the vulnerability burn-down,
+  service levels, changes waiting on the CIO, the people, the tenants, the costs, the lines in and the software.
+- **Building 2** (`#/building/2`). Rivermark Communications and Kedalion's data centre in the MDF, drawn from the running network,
+  from the providers down to the core switches. Each device opens its own page, with:
+  - a read-only command line on the device itself;
+  - its running configuration;
+  - a 3D model, from photographs of the real kind of equipment.
+- **Security operations** (`#/soc`). The SOC's queues, its sources and some of its incidents. Building 4's cleared SOC is shown
+  locked.
+- **The vulnerability register** (`#/vulns`). 3,047 findings since the first full scan, each with a CVSS 3.1 vector and its score
+  worked out by the specification's formula. It can be filtered by status, severity, building, kind of asset or words.
+
+Buildings 1, 3 and 4, the IDFs and the production floor come in later slices.
+
+## Running it
+
+It is a static site with no build step. Serve the folder over HTTP: the pages are ES modules, so opening them from disk won't work.
+
+```
+python3 -m http.server 8000
+```
+
+Then open http://localhost:8000/.
+
+## Made with
+
+- The network engine in `js/net/` is the E4 Mafia Network's (RafikiScyent888/The-E4-Mafia-Network, `main` at db1fa24). Changes
+  made for this lab are marked "The Hephaestian Chaos".
+- The 3D models in `assets/models/` are E4's, built from the owner's photographs.
+- three.js (MIT, `assets/three/LICENSE`).
+- The fonts are Atkinson Hyperlegible, IBM Plex Mono and Big Shoulders (SIL Open Font License, each with its licence in
+  `assets/fonts/`).
+
+## Checks
+
+`bash verify/all.sh` runs everything. It needs Node, Playwright and Chromium, none of which are needed to run the site. See
+`CLAUDE.md`.
+
+---
+
+Cyber Warrior Program — built by an instructor, for students, to make certification study more interactive. For educational
+purposes only. Not affiliated with, endorsed by, or sponsored by CompTIA®. All trademarks belong to their respective owners.
+Every company, person and product in the lab is made up, apart from real operating systems and free tools the exams name.

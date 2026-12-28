@@ -1,0 +1,7 @@
+{
+  "name": "the-hephaestian-chaos",
+  "private": true,
+  "type": "module",
+  "description": "Static site; this file only lets the engine and the checks run under Node (no build step).",
+  "scripts": { "test": "node --test tests/*.test.js" }
+}

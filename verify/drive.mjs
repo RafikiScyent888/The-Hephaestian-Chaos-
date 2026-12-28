@@ -1,0 +1,142 @@
+/* The lab driven in a browser, as a student uses it: every pane loads clean; a device's command line answers and refuses a change;
+   the history keys; the suggestion buttons; the 3D model draws and turns; the register's filters, its "more" and a finding's own page;
+   the diagram reached and opened by keyboard, the heading focused after; the nav and trail; Back; Easier reading kept across panes.
+   Run from the repository: node verify/drive.mjs [--plant=NAME | --plants]. Each plant changes one served file the way a slip would,
+   and the drive must fail on it. Needs Playwright and Chromium (CHROME, default /opt/pw-browsers/chromium). */
+import http from "node:http";
+import fs from "node:fs";
+import path from "node:path";
+import { createRequire } from "node:module";
+const require = createRequire(import.meta.url);
+let chromium; try { ({ chromium } = require("playwright")); } catch (e) { ({ chromium } = await import("/opt/node22/lib/node_modules/playwright/index.mjs")); }
+
+const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..");
+const arg = process.argv.find(function (a) { return a.startsWith("--plant="); });
+/* each plant: [file, text found, text put in its place] */
+const PLANTS = {
+  "readonly-off": ["js/kd/b2net.js", "if (CHANGES.test(line)) return { out: READ_ONLY.slice(), prompt: host() };", "if (false) return 0;"],
+  "linux-readonly-off": ["js/kd/b2net.js", "if (LX_CHANGES.test(line)) return { out: READ_ONLY_LX.slice(), prompt: prompt() };", "if (false) return 0;"],
+  "filters-ignored": ["js/panes/vulns.js", 'f.addEventListener("change", function () { go(read()); });', ""],
+  "diagram-not-links": ["js/panes/b2.js", "g += '<a href=\"#/device/' + id + '\" class=\"dev", "g += '<a data-href=\"#/device/' + id + '\" class=\"dev"],
+  "no-3d": ["js/kd/view3d.js", "export function mount(holder, x, up) {", "export function mount(holder, x, up) { return null;"],
+  "heading-not-focused": ["js/app.js", 'if (t && lastKey !== null) t.focus({ preventScroll: true });', 'if (false) 0;'],
+  "history-keys-off": ["js/panes/device.js", 'if (e.key === "ArrowUp" && hp > 0)', 'if (false)'],
+  "suggestions-dead": ["js/panes/device.js", 'b.addEventListener("click", function () { run(b.dataset.cmd);', 'b.addEventListener("dblclick", function () { run(b.dataset.cmd);'],
+  "nav-not-marked": ["js/app.js", 'if (a.dataset.nav === which) a.setAttribute("aria-current", "page");', 'if (false) 0;']
+};
+const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".mjs": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".png": "image/png", ".woff2": "font/woff2", ".json": "application/json", ".ico": "image/x-icon" };
+function serve(plant) {
+  return new Promise(function (res) {
+    const srv = http.createServer(function (q, r) {
+      const p = decodeURIComponent(q.url.split("?")[0].split("#")[0]), f = path.join(ROOT, p === "/" ? "index.html" : p);
+      if (!f.startsWith(ROOT) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) { r.writeHead(404); r.end(); return; }
+      let body = fs.readFileSync(f);
+      if (plant && path.relative(ROOT, f) === plant[0]) { const t = body.toString(); if (!t.includes(plant[1])) { console.log("PLANT DID NOT APPLY: " + plant[1]); process.exit(2); } body = Buffer.from(t.replace(plant[1], plant[2])); }
+      r.writeHead(200, { "content-type": TYPES[path.extname(f)] || "application/octet-stream" }); r.end(body);
+    });
+    srv.listen(0, "127.0.0.1", function () { res(srv); });
+  });
+}
+
+async function drive(plantName) {
+  const srv = await serve(plantName ? PLANTS[plantName] : null), base = "http://127.0.0.1:" + srv.address().port + "/";
+  const B = await chromium.launch({ executablePath: process.env.CHROME || "/opt/pw-browsers/chromium", args: ["--use-gl=swiftshader", "--enable-unsafe-swiftshader"] });
+  const fails = [], ok = function (cond, what) { if (!cond) fails.push(what); };
+  const p = await B.newPage({ viewport: { width: 1280, height: 900 } });
+  const errs = []; p.on("pageerror", function (e) { errs.push(e.message); }); p.on("requestfailed", function (r) { errs.push("failed " + r.url()); });
+  p.on("response", function (r) { if (r.status() >= 400) errs.push(r.status() + " " + r.url()); });
+  const go = async function (h) { await p.goto(base + "hq.html" + h, { waitUntil: "load" }); await p.waitForTimeout(250); };
+  const termText = function () { return p.$eval("#term", function (t) { return t.textContent; }); };
+  const typeCmd = async function (c) { await p.fill("#term-line", c); await p.press("#term-line", "Enter"); await p.waitForTimeout(60); };
+  try {
+    /* every pane loads, with its heading, title, one footer, no errors */
+    const PANES = [["#/", "The CIO’s chair"], ["#/building/2", "Building 2"], ["#/device/core1", "Core switch 1"], ["#/device/dcinfra", "Infrastructure server"], ["#/device/fwedge", "Edge firewall"],
+      ["#/device/edge", "Edge router"], ["#/device/ontxw", "Fibre terminal"], ["#/soc", "Security operations"], ["#/vulns", "Vulnerability register"], ["#/vulns/KD-V-00001", "KD-V-00001"]];
+    for (const [h, title] of PANES) {
+      await go(h); const t = await p.evaluate(function () { const h1 = document.querySelector("#pane-title"); return { h1: h1 && h1.textContent.trim(), title: document.title, foot: document.querySelectorAll("#cwp-footer").length }; });
+      ok(t.h1 && t.h1.toLowerCase().includes(title.toLowerCase()), h + ": heading " + JSON.stringify(t.h1)); ok(t.title.includes(t.h1 || "?"), h + ": title " + t.title); ok(t.foot === 1, h + ": " + t.foot + " footers");
+    }
+    for (const n of [["#/", "cio"], ["#/building/2", "b2"], ["#/soc", "soc"], ["#/vulns", "vulns"]]) {
+      await go(n[0]); ok(await p.evaluate(function (w) { const a = document.querySelector('[data-nav="' + w + '"]'); return !!a && a.getAttribute("aria-current") === "page"; }, n[1]), n[0] + ": its nav item isn't marked current");
+    }
+
+    /* a switch's command line: answers, refuses a change, remembers, suggestions run */
+    await go("#/device/core1");
+    await typeCmd("show standby brief"); ok(/Vl10\s/.test(await termText()), "core1: show standby brief didn't answer");
+    await typeCmd("configure terminal"); const t1 = await termText(); ok(/Read-only session/.test(t1), "core1: configure terminal wasn't refused");
+    ok(!/\(config\)#/.test(await p.$eval("#term-prompt", function (e) { return e.textContent; })), "core1: the prompt went into configuration mode");
+    await p.focus("#term-line"); await p.keyboard.press("ArrowUp"); await p.keyboard.press("ArrowUp");
+    ok(await p.inputValue("#term-line") === "show standby brief", "core1: the up arrow doesn't bring back earlier commands");
+    await p.fill("#term-line", "");
+    const before = (await termText()).length; await p.click("button.cmd >> nth=3"); await p.waitForTimeout(80); ok((await termText()).length > before + 40, "core1: a suggestion button didn't run");
+    ok(await p.$eval("#cfg pre", function (e) { return /hostname KD-B2-CORE1/.test(e.textContent); }), "core1: the running configuration isn't shown");
+
+    /* the 3D model draws, and turns when asked */
+    await p.waitForFunction(function () { return window.__m3d && window.__m3d.frames() > 0; }, null, { timeout: 15000 }).catch(function () {});
+    const f0 = await p.evaluate(function () { return window.__m3d ? window.__m3d.frames() : -1; });
+    ok(f0 > 0, "core1: the 3D model never drew");
+    if (f0 > 0) {
+      await p.click(".m3d-ctl button[data-t]"); await p.waitForTimeout(400);
+      ok(await p.evaluate(function () { return window.__m3d.frames(); }) > f0, "core1: Turn didn't draw the model again");
+      const shot = await (await p.$("#m3d canvas")).screenshot(); ok(shot.length > 20000, "core1: the model's canvas looks empty (" + shot.length + " bytes)");
+    }
+    ok(await p.$eval("#m3d-list", function (e) { return /Gi0\/21/.test(e.textContent); }), "core1: the live links list doesn't name the port-channel's ports");
+
+    /* the server: answers, refuses a change */
+    await go("#/device/dcinfra");
+    await typeCmd("chronyc sources"); ok(/\^\*/.test(await termText()), "dcinfra: chronyc sources didn't answer");
+    await typeCmd("sudo systemctl stop chrony"); ok(/Read-only session/.test(await termText()), "dcinfra: stopping a service wasn't refused");
+    await typeCmd("systemctl status chrony"); ok(/active \(running\)/.test(await termText()), "dcinfra: the time service isn't running after the refused stop");
+
+    /* the register: filters, the count, more, a finding */
+    await go("#/vulns");
+    const count = function () { return p.$eval("#vrows", function (e) { const c = e.querySelector("caption"); return c ? c.textContent : ""; }); };
+    ok(/^Findings: 153 match/.test(await count()), "register: opens on 153 open findings: " + await count());
+    await p.selectOption("#vfilter select[name=status]", "overdue"); await p.waitForTimeout(200);
+    ok(/^Findings: 73 match/.test(await count()), "register: past their fix-by date should be 73: " + await count());
+    ok(/status=overdue/.test(p.url()), "register: the filter isn't in the address (Back wouldn't keep it)");
+    await p.selectOption("#vfilter select[name=status]", "open"); await p.waitForTimeout(150);
+    await p.fill("#vfilter input[name=q]", "B2-CAM"); await p.waitForTimeout(600);
+    const cams = await p.$$eval("#vrows tbody tr", function (rs) { return rs.map(function (r) { return r.textContent; }); });
+    ok(cams.length > 0 && cams.every(function (t) { return t.includes("B2-CAM"); }), "register: searching B2-CAM shows other assets (" + cams.length + " rows)");
+    ok(await p.evaluate(function () { return document.activeElement && document.activeElement.name === "q"; }), "register: typing in the search box lost its focus");
+    await p.click("#vreset"); await p.waitForTimeout(200); ok(/^Findings: 153 match; showing 50/.test(await count()), "register: Clear the filters didn't bring back all 153");
+    await p.click("#vmore"); await p.waitForTimeout(200); ok(/showing 100/.test(await count()), "register: Show more didn't show 100");
+    const firstId = await p.$eval("#vrows tbody tr a", function (a) { return a.textContent.trim(); });
+    await p.click("#vrows tbody tr a"); await p.waitForTimeout(200);
+    ok(await p.$eval("#pane-title", function (e) { return e.textContent.trim(); }) === firstId, "register: a finding's link didn't open its page");
+    ok(await p.evaluate(function () { return document.activeElement && document.activeElement.id === "pane-title"; }), "register: a finding's heading isn't focused when it opens");
+    ok(/Its score: \d/.test(await p.textContent("#app")) && /The impact, from/.test(await p.textContent("#app")) && /exploitab/i.test(await p.textContent("#app")), "register: a finding doesn't show its score worked out");
+    await p.goBack(); await p.waitForTimeout(250); ok(/^Findings: 153 match/.test(await count()), "register: Back didn't return to the register");
+
+    /* the diagram by keyboard: Tab reaches a device, Enter opens it, its heading takes the focus */
+    await go("#/building/2");
+    let reached = null;
+    for (let i = 0; i < 80 && !reached; i++) { await p.keyboard.press("Tab"); reached = await p.evaluate(function () { const a = document.activeElement; return a && a.closest && a.closest("svg") && a.getAttribute("href") === "#/device/core1" ? a.getAttribute("aria-label") : null; }); }
+    ok(reached && /Core switch 1/.test(reached), "diagram: Tab never reached Core switch 1 in the drawing");
+    if (reached) {
+      await p.keyboard.press("Enter"); await p.waitForTimeout(300);
+      ok(/#\/device\/core1$/.test(p.url()), "diagram: Enter on Core switch 1 didn't open it");
+      ok(await p.evaluate(function () { return document.activeElement && document.activeElement.id === "pane-title"; }), "diagram: the device's heading isn't focused when it opens");
+      ok(await p.$eval("#trail", function (t) { return /Building 2/.test(t.textContent) && /Core switch 1/.test(t.textContent); }), "diagram: the trail doesn't say where you are");
+    }
+
+    /* Easier reading stays on across panes */
+    await go("#/"); await p.click("#cwpEasierBtn"); await p.waitForTimeout(150);
+    await p.click('[data-nav="vulns"]'); await p.waitForTimeout(250);
+    ok(await p.evaluate(function () { return localStorage.getItem("cwp-easier-reading") === "on" || /on/.test((document.querySelector("#cwpEasierBtn") || {}).textContent || ""); }), "Easier reading didn't stay on");
+    await go("#/soc"); ok(await p.evaluate(function () { return /on/i.test(document.querySelector("#cwpEasierBtn").textContent); }), "Easier reading isn't on after a reload");
+  } catch (e) { fails.push("drive stopped: " + e.message.split("\n")[0]); }
+  for (const e of new Set(errs)) fails.push("page: " + e);
+  await B.close(); srv.close();
+  return fails;
+}
+
+if (process.argv.includes("--plants")) {
+  let missed = 0;
+  for (const name of Object.keys(PLANTS)) { const f = await drive(name); console.log((f.length ? "caught " : "MISSED ") + name + (f.length ? ": " + f[0] : "")); if (!f.length) missed++; }
+  console.log(missed ? "PLANTS MISSED " + missed : "every plant caught"); process.exit(missed ? 1 : 0);
+}
+const fails = await drive(arg ? arg.slice(8) : null);
+for (const f of fails) console.log("  " + f);
+console.log(fails.length ? "DRIVE FAILURES " + fails.length : "drive passed"); process.exit(fails.length ? 1 : 0);
