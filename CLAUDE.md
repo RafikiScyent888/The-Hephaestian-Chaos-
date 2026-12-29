@@ -182,9 +182,27 @@ switch's own serial number, and a firewall rule's `log` kept as typed.
   - The viewer gained `swap` (another model in the same view, the old one's buffers freed), `model()`, `plugged()` (the ports with a
     plug in them, or wires a model marks) and `roles()` (every light with a role, on or off); a model may set its own views
     (`userData.views`, a direction or `{dir, at, dist}`), and a tall model backs off until it fits.
+- `assets/models/kd-b1.js`: Building 1's gear, from the owner's photographs of 29 December 2026 (also in the private repo), built
+  ahead of Building 1, so no page shows them yet (`verify/gear.mjs` draws each):
+  - OT-200 and OT-450 (`satelliteKit`): Corvus Orbital's white flat-panel antennas, CORVUS ORBITAL and the model on the face, the
+    cable out of a gland at the foot (`port:CABLE`); the OT-200 on its folding tripod and tilt knob, the OT-450 larger on a tilt
+    bracket, pedestal and base plate. The photo prints OT-100 on the smaller one; this one OT-200.
+  - Their router (`satelliteRouter`): the black box in its rubber corners, its lights down the left of the front, and on its right
+    side the dish's coax (DISH), LAN 1 to 4, USB and the power inlet, as photographed. The photo's model line is unreadable and the
+    router has no name in the lab: it prints CORVUS ORBITAL and SATELLITE ROUTER only (a name, if wanted, is chosen with the owner).
+  - DLA-250 and DLA-480 (`droneLinkAntenna`): Harrowgate's sealed panel antennas; the DLA-250 on a pole by two U-bolts and a swivel
+    plate, ANT 1 and ANT 2 under it on their coax leads; the DLA-480 taller, on a tilt head on a tripod, its two ports on its right
+    side. As photographed (the DLA-480's line under its name is unreadable: this one reads HIGH-GAIN DRONE LINK ANTENNA).
+  - GCS-910 (`groundControlStation`): the open rugged case, two whip antennas on the lid, the screen (Harrowgate's Tetherline mission
+    view at the lab's "now"), the two joysticks, keyboard, trackpad, status display, switches and knobs, the handle and latches. The
+    photo shows no ports; the lab's are on its right side: ETH 1 (the network), ETH 2, USB, RF (the roof's drone link antenna; the
+    LINK light is lit while it is cabled) and DC IN.
+  - WX-800 (`cellRouter`): Wexford Wireless's finned 5G router on its flanges, as photographed: four antennas, the signal column,
+    PWR, SYS, SIM 1, SIM 2, NET, WLAN and VPN, the SIM tray's cover, CONSOLE, RESET, WAN/LAN 1, LAN 2 to 4, the 9-36VDC terminal
+    and the earth screw (the photo's line under its name is unreadable: this one reads INDUSTRIAL 5G ROUTER).
+  - Each model's close-up of its ports is worked out from its own parts (`closeUp`, the viewer's `{dir, at, dist}`).
 - Photographs still needed: the MDF racks and IDF cabinets, the UPS and PDUs, and the console server (slice 1); an older PTZ camera
-  (the PTZ-680). Building 1's photographs came on 29 December 2026 (the satellite kits and router, the drone link antennas, a ground
-  control station, a 5G router): their models are for Building 1.
+  (the PTZ-680). Building 1's photographs came on 29 December 2026: their models are above, for Building 1.
 
 ## The engine (`js/net/`)
 
@@ -240,10 +258,12 @@ shown to fail on a planted fault first.
     production closet's model gone, the rack pair gone, the phone system's wrong port lit, the pair's buttons dead, the phone's PC port
     unlit); also, on every pane and the not-found ones, no link in running text set against
     punctuation.
-- `node verify/gear.mjs [--plants | --list]`: every model in kd-gear.js and kd-security.js drawn on its own (22 cases, the LB-4100 and
-  SA-2400 among them, which no page shows): each draws, carries its device name, has exactly its ports, lights only what is live, has a
+- `node verify/gear.mjs [--plants | --list]`: every model in kd-gear.js, kd-security.js and kd-b1.js drawn on its own (32 cases, the
+  LB-4100, the SA-2400 and Building 1's among them, which no page shows): each draws, carries its device name, has exactly its ports, lights only what is live, has a
   cord or wires in exactly the ports it should, and its lights with a role on or off as the device shows them; no page errors, nothing
-  from outside; and its view not empty (E4's layer 3 switch is a case too, its views the viewer's own). 7 plants (a model that throws,
+  from outside; and its view and its close-up of the ports not empty (E4's layer 3 switch is a case too, its views the viewer's own).
+  12 plants (Building 1's: the station's LINK lit without its antenna cable, a signal bar too many, the dish's coax unmarked, the
+  satellite kit's port gone, a close-up pointed at nothing; and a model that throws,
   the storage lit with nothing live, a PoE port short, a reader light lit with no reader,
   a reader's wires unmarked, the load balancer gone, and an array's own .at method taken for a point to look at, which blanked
   every E4 model while this was built: the drive caught it on core 1).

@@ -1,4 +1,4 @@
-/* Every model in Kedalion's own gear (assets/models/kd-gear.js, kd-security.js), each drawn on its own in the lab's viewer, as no page
+/* Every model in Kedalion's own gear (assets/models/kd-gear.js, kd-security.js, kd-b1.js), each drawn on its own in the lab's viewer, as no page
    shows some of them yet (the LB-4100, the SA-2400) and the pages show the rest only one at a time: each draws, carries the device's
    name and model, has exactly the ports it is built with, lights only what it is told is live, has a cord or wires in exactly the ports
    it should, and its lights with a role are on or off as the device would show them. No page errors, nothing fetched from outside.
@@ -46,6 +46,20 @@ const CASES = [
   { m: "kd-gear", f: "oldAccessSwitch", o: "{ live: new Set() }", model: "Access switch", min: 50, lit: [] },
   { m: "kd-gear", f: "poeSwitch", o: "{ live: new Set() }", model: "Access switch", min: 52, lit: [] },
   { m: "kd-gear", f: "fibreSwitch", o: "{ live: new Set() }", model: "Distribution switch", min: 52, lit: [] },
+  /* Building 1's, kept for Building 1 (kd-b1.js): nothing shows them yet */
+  { m: "kd-b1", f: "satelliteKit", o: "{}", model: "Satellite kit", ports: ["CABLE"], lit: [], plugged: ["CABLE"] },
+  { m: "kd-b1", f: "satelliteKit", o: '{ model: "OT-450", cable: false }', model: "Satellite kit", ports: ["CABLE"], lit: [], plugged: [] },
+  { m: "kd-b1", f: "satelliteRouter", o: "{}", model: "Satellite router", ports: ["DISH", "LAN 1", "LAN 2", "LAN 3", "LAN 4", "USB", "AC IN"], lit: ["LAN 1"], plugged: ["DISH", "LAN 1"],
+    roles: { PWR: true, SAT: true, INTERNET: true, LAN: true, ALM: false } },
+  { m: "kd-b1", f: "satelliteRouter", o: "{ live: new Set() }", model: "Satellite router", lit: [], plugged: ["DISH"], roles: { SAT: false, INTERNET: false, LAN: false } },
+  { m: "kd-b1", f: "droneLinkAntenna", o: "{}", model: "Drone link antenna", ports: ["ANT 1", "ANT 2"], lit: [], plugged: ["ANT 1", "ANT 2"] },
+  { m: "kd-b1", f: "droneLinkAntenna", o: '{ model: "DLA-480", cable: false }', model: "Drone link antenna", ports: ["ANT 1", "ANT 2"], lit: [], plugged: [] },
+  { m: "kd-b1", f: "groundControlStation", o: "{}", model: "Ground control station", ports: ["ETH 1", "ETH 2", "USB", "RF", "DC IN"], lit: ["ETH 1"], plugged: ["ETH 1", "RF"],
+    roles: { PWR: true, LINK: true, REC: false } },
+  { m: "kd-b1", f: "groundControlStation", o: '{ live: new Set(["ETH 1"]) }', model: "Ground control station", lit: ["ETH 1"], plugged: ["ETH 1"], roles: { LINK: false } },
+  { m: "kd-b1", f: "cellRouter", o: "{}", model: "5G router", ports: ["CONSOLE", "WAN/LAN 1", "LAN 2", "LAN 3", "LAN 4", "9-36VDC"], lit: ["WAN/LAN 1"], plugged: ["WAN/LAN 1"],
+    roles: { PWR: true, "SIM 1": true, "SIM 2": false, "signal 4": true, "signal 5": false } },
+  { m: "kd-b1", f: "cellRouter", o: "{ bars: 1, live: new Set() }", model: "5G router", lit: [], plugged: [], roles: { "signal 1": true, "signal 2": false } },
   /* E4's, in this lab's viewer: a model with no views of its own takes the viewer's */
   { m: "rack-gear", f: "l3Switch", o: "{}", model: "Layer 3 switch", min: 24 }
 ];
@@ -57,6 +71,12 @@ const PLANTS = {
   "door-light-wrong": ["assets/models/kd-security.js", "+k.slice(4) <= readers.length", "+k.slice(4) <= readers.length + 1"],
   "reader-unmarked": ["assets/models/kd-security.js", "mark.userData.plugged = true;", "mark.userData.plugged = false;"],
   "lb-gone": ["assets/models/kd-gear.js", "export function loadBalancer(o = {}) {", "export function loadBalancer(o = {}) { return new THREE.Group();"],
+  "gcs-link-always": ["assets/models/kd-b1.js", '["LINK", has(live, "RF")]', '["LINK", true]'],
+  "wx-bars-one-more": ["assets/models/kd-b1.js", "const l = led(COL.ledGreen, k < bars, 0.9);", "const l = led(COL.ledGreen, k <= bars, 0.9);"],
+  "dish-unmarked": ["assets/models/kd-b1.js", 'nut.name = "plug:F"; nut.userData.plugged = true;', 'nut.name = "nut";'],
+  "kit-no-port": ["assets/models/kd-b1.js", 'named(gl, "port:CABLE", { type: "gland" });', ""],
+  /* a close-up worked out from the model's own parts, pointed at nothing: the ports view blank */
+  "closeup-nan": ["assets/models/kd-b1.js", "return { dir: dir, at: [p.x, p.y, p.z], dist: dist };", "return { dir: dir, at: [p.x, p.y, NaN], dist: dist };"],
   /* the slip that blanked every E4 model on 29 December 2026: an array's own .at method taken for a point to look at */
   "views-at-method": ["js/kd/view3d.js", "q = Array.isArray(q0) ? { dir: q0 } : q0, d = new THREE.Vector3().fromArray(q.dir).normalize();", "q = Array.isArray(q0) ? Object.assign(q0, { dir: q0 }) : q0, d = new THREE.Vector3().fromArray(q.dir).normalize();"]
 };
@@ -95,12 +115,15 @@ async function run(plantName, list) {
     const g = await p.evaluate(function () { const v = window.__v; return window.__err ? { err: window.__err } : v ? { frames: v.frames(), model: v.model(), ports: v.ports(), lit: v.lit(), plugged: v.plugged(), roles: v.roles() } : null; });
     /* a drawn model fills its canvas with shades; an empty view is one flat colour (its picture a few kilobytes) */
     const cv = await p.$("#m3d canvas"), shot = cv ? await cv.screenshot() : null; if (g && !g.err) g.bytes = shot ? shot.length : 0;
+    /* and its close-up of the ports, a view of its own on some models */
+    if (g && !g.err && cv) { await p.evaluate(function () { window.__v.look("ports"); }); await p.waitForTimeout(150); const s2 = await cv.screenshot(); g.pbytes = s2.length; }
     await p.close();
     if (list) { console.log(tag, JSON.stringify(g)); continue; }
     const bad = function (what) { fails.push(tag + ": " + what); };
     if (!g || g.err) { bad("didn't draw" + (g && g.err ? " (" + g.err + ")" : "")); continue; }
     if (!(g.frames > 0)) bad("never drew a frame");
     if (!(g.bytes > 15000)) bad("its view is empty (" + g.bytes + " bytes)");
+    if (!(g.pbytes > 15000)) bad("its close-up of the ports is empty (" + g.pbytes + " bytes)");
     if (g.model !== "device:" + c.model) bad("carries the name " + g.model + ", not device:" + c.model);
     if (new Set(g.ports).size !== g.ports.length) bad("has a port twice");
     if (c.ports && !same(g.ports, c.ports)) bad("ports " + g.ports.join(",") + " (want " + c.ports.join(",") + ")");
