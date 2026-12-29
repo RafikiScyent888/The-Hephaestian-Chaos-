@@ -42,7 +42,7 @@ const TFW = function (t) { const T = TENANTS1[t], o = TENANTS1[t === "harrowgate
 export const SUGGEST1 = {
   b1core1: B1CORE, b1core2: B1CORE,
   b1dist: [["show interfaces trunk", "its six trunks: the two cores (Kedalion's VLANs) and the four tenant switches (each tenant's own)"], ["show interfaces status", "every slot: six in use, the rest parked for the closets"],
-    ["show vlan brief", "all 45 VLANs: it carries both halves', and routes none"], ["show spanning-tree vlan 97", "a Harrowgate VLAN: its root is Harrowgate's switch 1, never a core"], ["show lldp neighbors", "the two cores and the four tenant switches"]],
+    ["show vlan brief", "all 45 VLANs: it carries both halves', and routes none"], ["show spanning-tree vlan 97", "a Harrowgate VLAN: its root is Harrowgate's switch 2, which leads the odd-numbered VLANs (never a core)"], ["show lldp neighbors", "the two cores and the four tenant switches"]],
   hasw1: TSW("harrowgate"), hasw2: TSW("harrowgate"), ppsw1: TSW("prairiepoint"), ppsw2: TSW("prairiepoint"), fwhas: TFW("harrowgate"), fwpps: TFW("prairiepoint"),
   fwsat: [["show nameif", "inside and inside2 at 100 (the cores), outside at 0 (the satellite edge router)"], ["show route", "everything outward to the satellite edge router; Kedalion's addresses back through the cores"],
     ["show access-list", "OUTSIDE-IN: only the edge router's time and logs may start inward"], ["show ntp associations", "its clock, from kd-infra-01 by way of Building 2"]],
