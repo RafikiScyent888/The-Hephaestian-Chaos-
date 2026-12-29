@@ -10,6 +10,13 @@ hq.html#/device/fwsat
 hq.html#/device/satedge
 hq.html#/device/corvus
 hq.html#/device/satkit
+hq.html#/building/1/idf/03
+hq.html#/building/1/idf/04
+hq.html#/building/1/idf/08
+hq.html#/building/1/idf/09
+hq.html#/device/b1i03s1
+hq.html#/device/b1i04s1
+hq.html#/vulns/KD-V-00030
 hq.html#/device/core1
 hq.html#/device/dist
 hq.html#/device/dc1

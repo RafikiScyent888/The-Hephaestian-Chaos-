@@ -55,6 +55,13 @@ const PLANTS = {
   "sat-router-dark": ["js/kd/view3d.js", "KB1.satelliteRouter({ live: up })", "KB1.satelliteRouter({ live: new Set() })"],
   "b2-cables-leak": ["js/panes/b2.js", '&& (R[c.a.dev] === "mdf" || R[c.b.dev] === "mdf")', ""],
   "b1-device-says-b2": ["js/panes/device.js", "export function buildingOf(x) { return (x && x.building) || 2; }", "export function buildingOf(x) { return 2; }"],
+  "b1idf-route-missing": ["js/app.js", 'p[0] === "building" && p[1] === "1" && p[2] === "idf" && p[3]', 'false'],
+  "b1idf-closet-box-dead": ["js/panes/b1.js", "'<a href=\"#closets-' + q[0] + '\" class=\"dev\"", "'<a data-href=\"#closets-' + q[0] + '\" class=\"dev\""],
+  "b1idf-where-says-b2": ["js/panes/idf.js", '(c.building === 1 ? "#/building/1/idf/" : "#/idf/")', '"#/idf/"'],
+  "b1idf-flight-swap-dead": ["js/panes/b1idf.js", 'v4.swap(M.flightModel(k,', 'void (M.flightModel(k,'],
+  "b1idf-gcs-rf-uncabled": ["js/kd/view3d.js", 'if (kind === "gcs") return KB1.groundControlStation(o || {});', 'if (kind === "gcs") return KB1.groundControlStation({ live: new Set(["ETH 1"]) });'],
+  "b1idf-bays-gone": ["js/panes/b1idf.js", ": c.rec.bays ? bays(c) :", ": c.rec.bays ? \"\" :"],
+  "b1-finding-unlinked": ["js/panes/vulns.js", "f.building === 1 ? whereIs1(f.asset) : null", "null"],
   "name-into-status": ["js/net/swcli.js", 'pad(p.desc, 18) + " " + pad(p.shutdown ? "disabled"', 'pad(p.desc, 19) + pad(p.shutdown ? "disabled"'],
   /* the diagrams' labels with Easier reading on */
   "b1-boxes-narrow": ["js/panes/b1.js", 'satedge: [368, 252, 264, "Satellite edge router"]', 'satedge: [380, 252, 240, "Satellite edge router"]'],
@@ -82,7 +89,7 @@ async function drive(plantName) {
   const errs = []; p.on("pageerror", function (e) { errs.push(e.message); }); p.on("requestfailed", function (r) { errs.push("failed " + r.url()); });
   p.on("response", function (r) { if (r.status() >= 400) errs.push(r.status() + " " + r.url()); });
   /* a change of hash keeps the document, so the last pane's model handles are cleared first: a check never reads a stale model */
-  const go = async function (h) { await p.evaluate(function () { window.__m3d = null; window.__m3d2 = null; window.__m3d3 = null; }).catch(function () {}); await p.goto(base + "hq.html" + h, { waitUntil: "load" }); await p.waitForTimeout(250); };
+  const go = async function (h) { await p.evaluate(function () { window.__m3d = null; window.__m3d2 = null; window.__m3d3 = null; window.__m3d4 = null; }).catch(function () {}); await p.goto(base + "hq.html" + h, { waitUntil: "load" }); await p.waitForTimeout(250); };
   const termText = function () { return p.$eval("#term", function (t) { return t.textContent; }); };
   const typeCmd = async function (c) { await p.fill("#term-line", c); await p.press("#term-line", "Enter"); await p.waitForTimeout(60); };
   /* a laid-out switch's model: it has the switch's own ports (fam1 to famN and the extra ones), and its lit ports are exactly the ones
@@ -102,6 +109,7 @@ async function drive(plantName) {
     const PANES = [["#/", "The CIO’s chair"], ["#/building/2", "Building 2"], ["#/device/core1", "Core switch 1"], ["#/device/dcinfra", "Infrastructure server"], ["#/device/fwedge", "Edge firewall"],
       ["#/device/edge", "Edge router"], ["#/device/ontxw", "Fibre terminal"], ["#/soc", "Security operations"], ["#/vulns", "Vulnerability register"], ["#/vulns/KD-V-00001", "KD-V-00001"],
       ["#/idf/01", "IDF-01"], ["#/idf/07", "IDF-07"], ["#/device/dist", "Distribution switch"], ["#/device/i07s1", "IDF-07 switch 1"], ["#/device/i07s2", "IDF-07 switch 2"], ["#/vulns/KD-V-01820", "KD-V-01820"],
+      ["#/building/1/idf/03", "IDF-03"], ["#/building/1/idf/09", "IDF-09"], ["#/device/b1i03s1", "Building 1 IDF-03 switch 1"], ["#/vulns/KD-V-00030", "KD-V-00030"],
       ["#/building/1", "Building 1"], ["#/device/b1core1", "Building 1 core switch 1"], ["#/device/b1dist", "Building 1 distribution switch"], ["#/device/fwhas", "Harrowgate's firewall"], ["#/device/ppsw2", "Prairie Point's switch 2"],
       ["#/device/fwsat", "Satellite line firewall"], ["#/device/satedge", "Satellite line edge router"], ["#/device/corvus", "Corvus Orbital's satellite router"], ["#/device/satkit", "Corvus Orbital's satellite kit"], ["#/building/3", "Building 3"]];
     for (const [h, title] of PANES) {
@@ -110,7 +118,7 @@ async function drive(plantName) {
     }
     /* no link in running text is set against punctuation: its focus ring (3px, hugging the link) would touch it. Every pane, and the
        not-found ones */
-    for (const h of PANES.map(function (x) { return x[0]; }).concat(["#/building/1", "#/device/nothing", "#/vulns/KD-V-99999", "#/nowhere", "#/idf/13"])) {
+    for (const h of PANES.map(function (x) { return x[0]; }).concat(["#/building/1", "#/device/nothing", "#/vulns/KD-V-99999", "#/nowhere", "#/idf/13", "#/building/1/idf/13", "#/building/1/idf/08"])) {
       await go(h); const tight = await p.evaluate(function () { const out = [];
         for (const a of document.querySelectorAll("#app a, header a, footer a")) { if (!a.closest("p,li,td,dd,figcaption")) continue;
           const nx = a.nextSibling, pv = a.previousSibling;
@@ -339,6 +347,58 @@ async function drive(plantName) {
     const b1rows = c2.filter(function (t) { return /KD-B1-/.test(t); });
     ok(b1rows.length === 2 && b1rows.every(function (t) { return /KD-B1-CORE[12]/.test(t); }), "Building 2: its cable map has " + b1rows.length + " rows with Building 1's devices, not the two runs");
     await go("#/"); ok(!!(await p.$('a.tile[href="#/building/1"]')), "the chair: Building 1's tile isn't a link to it");
+
+    /* Building 1's closets (slice 4): the diagram's two closet boxes go to each half's list, every closet in it opens its own page with
+       Building 1 in the trail and the nav; every port on a closet's page is shown connected; IDF-03's station and the roof's antennas drawn,
+       each swapped into the one view with exactly its own ports cabled; IDF-08's line, IDF-09's bays; a closet switch's "Where" and a
+       finding's "Plugged into" lead to Building 1's closet, never Building 2's */
+    await go("#/building/1");
+    for (const t of ["harrowgate", "prairiepoint"]) {
+      const bx = await p.$('svg.net a[href="#closets-' + t + '"]'); ok(!!bx, "Building 1: the diagram has no box for " + t + "'s closets");
+      const rows = await p.$$eval("#closets-" + t + " tbody tr a", function (as) { return as.map(function (a) { return a.getAttribute("href"); }); }).catch(function () { return []; });
+      ok(rows.length === 6 && rows.every(function (h) { return /^#\/building\/1\/idf\/\d\d$/.test(h); }), "Building 1: " + t + "'s closets list " + rows.length + " links to Building 1's closets (" + rows.slice(0, 2).join(", ") + ")");
+    }
+    const cbx = await p.$('svg.net a[href="#closets-harrowgate"]'); if (cbx) { await cbx.focus(); await p.keyboard.press("Enter"); await p.waitForTimeout(300); }
+    ok(await p.evaluate(function () { const e = document.querySelector("#closets-harrowgate"); if (!e) return false; const r = e.getBoundingClientRect(); return r.top < innerHeight && r.bottom > 0; }), "Building 1: Enter on Harrowgate's closets box didn't bring their list into view");
+    const lk3 = await p.$('#closets-harrowgate a[href="#/building/1/idf/03"]'); if (lk3) { await lk3.click(); await p.waitForTimeout(400); }
+    ok(/#\/building\/1\/idf\/03$/.test(p.url()) && /IDF-03/.test(await p.textContent("#pane-title")), "Building 1: IDF-03 in the list didn't open its page");
+    ok(await p.$eval("#trail", function (t) { return /Building 1/.test(t.textContent) && !/Building 2/.test(t.textContent); }), "IDF-03 (Building 1): the trail doesn't say Building 1");
+    ok(await p.$eval('[data-nav="b1"]', function (a) { return a.getAttribute("aria-current") === "page"; }).catch(function () { return false; }), "IDF-03 (Building 1): the nav doesn't mark Building 1");
+    ok((await p.$$eval("#switches tbody tr", function (rs) { return rs.length; })) === 3, "IDF-03 (Building 1): its switches table doesn't have its 3 switches");
+    for (const h of ["#/building/1/idf/03", "#/building/1/idf/09", "#/building/1/idf/04"]) {
+      await go(h);
+      const st = await p.$$eval("#ports tbody tr", function (rs) { return rs.map(function (r) { return r.lastElementChild.textContent.trim(); }); });
+      ok(st.length > 40 && st.every(function (t) { return t === "Connected"; }), h + ": " + st.filter(function (t) { return t !== "Connected"; }).length + " of " + st.length + " ports in use not shown connected");
+    }
+    ok(/MSW-1100/.test(await p.textContent("#switches")) && /CHG-1184/.test(await p.textContent("#switches")) && !!(await p.$('#switches a[href^="#/vulns/KD-V-"]')), "IDF-04 (Building 1): its MSW-1100 isn't marked, with its change and its findings linked");
+    await go("#/building/1/idf/03");
+    const fl = async function () {
+      await p.waitForFunction(function () { return window.__m3d4 && window.__m3d4.frames() > 0; }, null, { timeout: 15000 }).catch(function () {});
+      return p.evaluate(function () { const v = window.__m3d4; return v && document.querySelector("#flight #m3d4 canvas") ? { model: v.model(), ports: v.ports().sort().join(","), lit: v.lit().sort().join(","), plugged: v.plugged().sort().join(","), roles: v.roles(), frames: v.frames() } : null; });
+    };
+    const flPick = async function (label) { const b = p.locator("#fl-pick button", { hasText: label }).first(); if (!(await b.count())) return false; await b.click(); await p.waitForTimeout(400); return (await b.getAttribute("aria-pressed")) === "true"; };
+    const g0 = await fl();
+    ok(g0 && /Ground control station/.test(g0.model) && g0.ports === "DC IN,ETH 1,ETH 2,RF,USB" && g0.lit === "ETH 1" && g0.plugged === "ETH 1,RF" && g0.roles.LINK === true, "IDF-03 (Building 1): the ground control station didn't draw with ETH 1 lit, ETH 1 and RF cabled and its LINK lit (" + JSON.stringify(g0) + ")");
+    ok(/HAS-GCS-\d\d/.test(await p.textContent("#m3d4-what")) && /VLAN 101/.test(await p.textContent("#m3d4-what")), "IDF-03 (Building 1): the station's words don't name it and its VLAN");
+    ok(await flPick("DLA-480"), "IDF-03 (Building 1): the DLA-480's button didn't press");
+    const g1 = await fl(); ok(g1 && /Drone link antenna/.test(g1.model) && g1.ports === "ANT 1,ANT 2" && g1.plugged === "ANT 1,ANT 2" && g1.lit === "", "IDF-03 (Building 1): the DLA-480 didn't replace the station, both leads cabled (" + JSON.stringify(g1) + ")");
+    ok(/DLA-480/.test(await p.textContent("#m3d4-what")) && /isn.t on the network/.test(await p.textContent("#m3d4-what")) && /ANT 1/.test(await p.textContent("#m3d4-list")), "IDF-03 (Building 1): the DLA-480's words and list weren't swapped in");
+    ok(await flPick("DLA-250") && /DLA-250/.test(await p.textContent("#m3d4-what")), "IDF-03 (Building 1): the DLA-250's button didn't swap it in");
+    const fr0 = g1 ? (await fl()).frames : 0; await p.click('#flight .m3d-ctl button[data-t="30"]'); await p.waitForTimeout(300);
+    ok(await p.evaluate(function () { return window.__m3d4 ? window.__m3d4.frames() : -1; }) > fr0, "IDF-03 (Building 1): Turn right didn't turn the antenna");
+    ok(!!(await p.$("#security #m3d3 canvas")) || !!(await p.$("#security")), "IDF-03 (Building 1): no cameras, recorder and doors section");
+    await go("#/building/1/idf/08");
+    const ln = await p.$$eval("#line ul.lines li", function (ls) { return ls.map(function (l) { return l.textContent; }); }).catch(function () { return []; });
+    ok(ln.some(function (t) { return /CTL-420/.test(t); }) && ln.some(function (t) { return /HMI-700/.test(t); }) && !!(await p.$('#line a[href="#/idf/01#line"]')), "IDF-08 (Building 1): the line's controllers and panels aren't listed, with a link to see them in 3D (" + ln.length + ")");
+    await go("#/building/1/idf/09");
+    ok((await p.$$eval("#bays tbody tr", function (rs) { return rs.length; }).catch(function () { return 0; })) === 5 && /PXE/.test(await p.textContent("#bays")), "IDF-09 (Building 1): the bays' five networks aren't listed");
+    await go("#/device/b1i03s1");
+    ok(!!(await p.$('#about a[href="#/building/1/idf/03"]')) && !(await p.$('#about a[href="#/idf/03"]')), "b1i03s1: its \"Where\" doesn't lead to Building 1's IDF-03");
+    ok(!!(await p.$('#trail a[href="#/building/1/idf/03"]')), "b1i03s1: its trail doesn't lead to Building 1's IDF-03");
+    await typeCmd("show interfaces status"); ok(/Te0\/1\s+KD-B1-DIST\s+connected\s+trunk/.test(await termText()), "b1i03s1: its uplink isn't shown as a trunk to the distribution switch");
+    await go("#/vulns/KD-V-00030"); const lk4 = await p.$('#fact a[href="#/device/b1i01s1"]');
+    ok(!!lk4 && /Fa0\/1/.test(await p.textContent("#fact")), "KD-V-00030: the finding's switch and port aren't shown and linked");
+    if (lk4) { await lk4.click(); await p.waitForTimeout(300); ok(/IDF-01 switch 1/.test(await p.textContent("#pane-title")) && /Building 1/.test(await p.textContent("#trail")), "KD-V-00030: the link didn't open Building 1's IDF-01 switch 1"); }
 
     /* every label in a network diagram sits inside its own box with 6px to spare, so a firewall's edge (4px) or a focused box's (5px)
        never touches it: Easier reading widens the letter and word spacing in the drawing too (its satellite edge router's address ran

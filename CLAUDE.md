@@ -30,8 +30,10 @@ A static site (no build step; GitHub Pages serves `main`).
 - `#/building/1`: Building 1's MDF (`b1.js`).
 - `#/building/2`: Building 2 (`b2.js`).
 - `#/device/<id>`: one device (`device.js`), the 41 closet switches among them (`i07s1` is IDF-07's switch 1), and Building 1's 15
-  (`b1core1`, `fwhas`, `satkit`...). A device's trail, nav mark and "Where" come from its own building (`x.building`, default 2).
+  (`b1core1`, `fwhas`, `satkit`...) and its 34 closet switches (`b1i03s1` is Building 1's IDF-03 switch 1). A device's trail, nav mark and "Where" come from its own building (`x.building`, default 2).
 - `#/idf/<NN>`: one of Building 2's closets, its switches and every port in use (`idf.js`).
+- `#/building/1/idf/<NN>`: one of Building 1's closets (`b1idf.js`, using `idf.js`'s shared parts). A closet switch's "Where" and a
+  finding's "Plugged into" lead to its own building's closet (`closetHref`).
 - `#/soc`: security operations (`soc.js`).
 - `#/vulns`: the register, with filters `?status=&sev=&b=&cls=&q=&n=` (`vulns.js`).
 - `#/vulns/<id>`: one finding.
@@ -153,8 +155,59 @@ The design choices made here (change any with the owner's word):
 The engine gained nothing for this slice. Its firewall's `packet-tracer` (already in E4) is suggested on each tenant firewall, so a
 student can trace a desk to its own data-centre network (allowed) and to another tenant's (dropped).
 
-The register's Building 1 camera count (140 cameras on 4 NVRs) is not yet the owner's 273 on 6: it is reconciled in slice 4, when the
-closets and their cameras are placed. Until then no page quotes Building 1's camera count.
+The register's Building 1 camera count (140 cameras on 4 NVRs) is not the owner's 273 on 6: slice 4 reconciles them (below).
+
+### Slice 4: Building 1's twelve closets (29 December 2026)
+
+The owner: "keep building. Push through the night". Read-only, like the rest. `js/kd/b1idf.js` holds the closets' records; `b1net.js`
+types each switch's configuration into the engine as `b2net.js` does Building 2's; `js/panes/b1idf.js` is a closet's page. Building 1's
+pane gained a box for each half's closets in the diagram and a table of each half's closets (`#closets-harrowgate`,
+`#closets-prairiepoint`).
+
+What the register settles: 34 switches, B1-IDF-01-SW1 to B1-IDF-12-SW2 (three in IDF-01 to IDF-10, two in IDF-11 and IDF-12); switch 1
+in IDF-01 to IDF-06 still an MSW-1100, with its sw-eos and sw-edge findings in remediation under CHG-1184, the other 28 MSW-2900Ps;
+600 tenant computers, 18 printers, 10 door controllers and their 24 readers. **The cameras reconciled:** the owner's notes say 273 on 6
+recorders; the register names the 140 cameras and 4 recorders that have had a finding (B1-CAM-001 to 140, B1-NVR-1 to 4, every
+finding closed). The other 133 (B1-CAM-141 to 273, the perimeter's and the test range's) and the range's two recorders (B1-NVR-5 and
+6) came later, on current firmware, and have none. No finding was added or changed.
+
+The design choices made here (change any with the owner's word):
+- IDF-01 to IDF-06 serve Harrowgate's half, IDF-07 to IDF-12 Prairie Point's, each closet a part of the business (its `serves`):
+  Harrowgate's engineers and firmware benches, its programme office (where its controlled unclassified information is handled), flight
+  operations facing the test range (IDF-03), the drone assembly line, stores and the facility security office, finance, HR and
+  executives; Prairie Point's engineers, its production line (IDF-08), its four test bays and burn-in room (IDF-09), quality and
+  shipping, offices (with Kedalion IT's 6 desks in Building 1, KD-IT-PC-061 to 066, on VLAN 62), finance, HR and executives.
+- Every closet switch has its own fibre run (OM3, 1000BASE-SX at both ends) to the distribution switch's Te0/1 to 34, managed on
+  Kedalion's VLAN 10 (10.10.10.11 to .44, its only address). A closet's trunk carries the tenant's VLANs it serves and Kedalion's
+  (10, its camera VLANs, 52 for the doors, 70 for the phones), never the other tenant's; native VLAN 999.
+- Spanning tree as Building 2's: each tenant's own switches are the roots for its VLANs (even VLANs switch 1, odd switch 2), the cores
+  for Kedalion's (even core 1, odd core 2); every closet's root port is its uplink.
+- Cameras: 140 inside the two halves (VLAN 50 Harrowgate's, 53 Prairie Point's), 83 outside on the car parks and the fence line (51), 50 over
+  the drone test range (54), each powered by its switch: 116 domes, 34 PTZ, 87 bullets, 36 turrets. The recorders: B1-NVR-1 in IDF-01,
+  NVR-2 in IDF-04, NVR-3 in IDF-07, NVR-4 in IDF-10, NVR-5 and NVR-6 (the range's) in IDF-03. The camera VLANs are Kedalion's: the
+  tenants can't reach them.
+- Desk phones (KD-210, voice VLAN 70) where the business needs them: Harrowgate's programme office, finance, HR and executives; Prairie
+  Point's finance, HR and executives; Kedalion IT's desks (164 in all). The rest use softphones.
+- 48 access points (AP-310) on VLAN 10, tunnelled to Building 1's own wireless controller (AC-5200, KD-B1-WLC, 10.10.10.60) on the
+  distribution switch's Gi0/1, a trunk carrying the wireless VLANs (Harrowgate's 98 and 105, Prairie Point's 130 and 133, guest 80) to
+  the switches that gateway them, so no wireless VLAN crosses a closet trunk.
+- IDF-03: Harrowgate's two GCS-910 ground control stations and two GCS-400 field stations on VLAN 101; the GCS-910s' RF ports cabled by
+  coax up the riser to the roof's drone link antennas (DLA-480, DLA-250), which are not on the network; the range's weather station and
+  two range-safety displays on VLAN 103.
+- IDF-08: Prairie Point's line: 8 controllers (CTL-420), 4 panels (HMI-700) and 24 Linewright MES terminals on VLAN 132. Unlike
+  Rivermark's floor, it has no firewall of its own: Prairie Point's switches gateway it, behind Prairie Point's firewall.
+- IDF-09: 24 AI servers under test in four bays and the burn-in room (VLANs 134 to 137, 139, layer 2 only), their 24 management
+  controllers (BMCs) on VLAN 138, which has a gateway, and two imaging servers (RK-2650) each on a trunk: untagged on VLAN 140, tagged
+  into every bay, handing out addresses and operating systems (PXE). A server under test answers a ping in its bay; nothing outside it
+  can reach the bay.
+- The six MSW-1100s as Building 2's five: 10/100, no power over their ports (phones on adapters), no port security, BPDU guard or DHCP
+  snooping. Every MSW-2900P has port security on every access port in use (1 address, 3 with a phone), BPDU guard on every port in use
+  (the imaging servers' trunks included) and DHCP snooping, uplink trusted. Telnet, SNMP and HTTP off on all 34.
+- MAC addresses are locally administered (`0a..`), made from the kind, closet, switch and port.
+- The closet's page: the switches (with the MSW-1100s, their change and their findings), "Kedalion's switches, the tenant's networks"
+  (every VLAN on its switches, whose it is and its gateway), the closet's own section (IDF-03's flight operations, with the station and
+  both antennas in 3D, one view, `#m3d4`, `window.__m3d4`; IDF-08's line; IDF-09's bays), the desk phone (where there are phones),
+  every port in use, and the cameras, recorders and doors (Building 2's section, Building 1's words).
 
 ### 3D models
 
@@ -226,7 +279,8 @@ closets and their cameras are placed. Until then no page quotes Building 1's cam
     (`userData.views`, a direction or `{dir, at, dist}`), and a tall model backs off until it fits.
 - `assets/models/kd-b1.js`: Building 1's gear, from the owner's photographs of 29 December 2026 (also in the private repo).
   Since slice 3 the OT-450 (`#/device/satkit`, its coax cabled; it has no lights) and its router (`#/device/corvus`, DISH and LAN 1 cabled,
-  LAN 1 lit) are on their pages; the rest wait for Building 1's closets and roof (`verify/gear.mjs` draws each):
+  LAN 1 lit) are on their pages; since slice 4 the GCS-910, DLA-480 and DLA-250 on Building 1's IDF-03; the OT-200 and WX-800 aren't
+  placed yet (`verify/gear.mjs` draws each):
   - OT-200 and OT-450 (`satelliteKit`): Corvus Orbital's white flat-panel antennas, CORVUS ORBITAL and the model on the face, the
     cable out of a gland at the foot (`port:CABLE`); the OT-200 on its folding tripod and tilt knob, the OT-450 larger on a tilt
     bracket, pedestal and base plate. The photo prints OT-100 on the smaller one; this one OT-200.
@@ -266,7 +320,13 @@ Without those settings the engine behaves exactly as E4's.
 `bash verify/all.sh` runs every check. It needs Node, Playwright and Chromium, and runs one browser check at a time. Each check was
 shown to fail on a planted fault first.
 
-- `node --test tests/*.test.js` (129 tests)
+- `node --test tests/*.test.js` (166 tests)
+  - Building 1's closets (`tests/b1idf.test.js`): 15 rules asked of the running switches (every line taken; the register's 34 switches
+    and their models; every uplink a trunk on fibre at 1 Gb/s at both ends; each trunk only its closet's VLANs, never the other
+    tenant's; a closet switch's one address on VLAN 10; the old switches' open finding and the new ones' port security and BPDU guard;
+    every register asset on the port the switch says, its status in its own column, the 24 readers on the doors; every port in use
+    connected; PoE classes and budgets; phones on the voice VLAN; spanning tree's roots and root ports; DHCP snooping; pings; the test
+    bays reached only by the imaging servers' trunks; the counts); 22 plants.
   - Building 1 (`tests/b1net.test.js`): 12 rules asked of the running devices (every line taken; the 45 VLANs each only where it
     belongs; the trunks; each pair leading its half, no gateway on the five layer 2 networks; OSPF neighbours, Building 2's cores
     included; the routes; the fibre runs single-mode and LX; the tenants' firewalls by `packet-tracer`, both outsides, a spoofed
@@ -303,15 +363,20 @@ shown to fail on a planted fault first.
     controller's network port and a reader terminal for each reader listed, its reader lights matching), the words (the camera's PoE
     class, B2-NVR-1 and CHG-1191, OSDP), Turn right turning it; IDF-07's bullet and turret, B2-NVR-7 with no retirement, the PTZ-680s
     said to have no model; no recorder offered on IDF-09.
-  - Between panes the drive clears the model handles (`window.__m3d`, `__m3d2`, `__m3d3`), since a change of hash keeps the document.
+  - Between panes the drive clears the model handles (`window.__m3d`, `__m3d2`, `__m3d3`, `__m3d4`), since a change of hash keeps the document.
   - Building 1: the diagram opens every device, the VLAN table marks the five layer 2 networks, both tenants' rules shown as their
     firewalls hold them, Enter on a firewall's box opens it with Building 1 in the trail and its "Where", its packet-tracer suggestions
     allow its own data-centre network and drop another tenant's, core 1's four OSPF neighbours and its floating static, the satellite
     kit's and router's models with exactly their ports, lights and cables, Building 2's cable map with only the two runs of Building 1's,
     the chair's tile.
+  - Building 1's closets: the diagram's two closet boxes go to each half's list, every closet in it opens its page (Building 1 in the
+    trail and the nav), every port on three closet pages shown connected, IDF-04's MSW-1100 with its change and findings, IDF-03's
+    station and both antennas swapped into the one view with exactly their ports cabled (the station's ETH 1 lit, its LINK on), IDF-08's
+    line, IDF-09's bays, a closet switch's "Where" and trail, and a finding's "Plugged into" leading to Building 1's closet;
   - every label in both buildings' diagrams inside its own box with 6px to spare, Easier reading off and on (measured once the fonts
     have loaded); every port in use on IDF-01's page shown Connected.
-  - 39 plants (three for the fixes below: Building 1's middle column and Building 2's closet boxes put back to their old widths, and
+  - 46 plants (seven for Building 1's closets: the route gone, the diagram's closet boxes dead, a switch's "Where" pointing at Building
+    2, the antennas' swap dead, the station's antenna lead gone, IDF-09's bays gone, a finding's "Plugged into" gone; three for the fixes below: Building 1's middle column and Building 2's closet boxes put back to their old widths, and
     the engine's old 19-character name column; nine for Building 1: its route gone, its diagram's boxes dead, a device's trail saying Building 2, its nav mark, a tenant's
     rules not shown, the satellite kit's model gone, its router dark, Building 1's cables in Building 2's map, a device's building
     always 2; five for the closets' security gear: the section gone, the picker's swap dead, the recorder's wrong LAN lit, a reader
