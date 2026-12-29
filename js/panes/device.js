@@ -1,9 +1,10 @@
 /* one device: what it is, its own read-only command line, its running configuration and its 3D model */
 import { viewSession, viewLinux } from "../kd/b2net.js";
 import { closets, OLD, MODELS, DIST_COPPER, WIRELESS } from "../kd/b2idf.js";
+import { closets1 } from "../kd/b1idf.js";
 import { ROLE, deviceWord } from "./b2.js";
 import { ROLE1, SUGGEST1, TAGS1, LINES1 } from "./b1.js";
-import { portsTable } from "./idf.js";
+import { portsTable, closetHref } from "./idf.js";
 import { esc, section, head, pill } from "./ui.js";
 
 /* commands worth trying on each device, with what each shows (every one is checked to answer on the device it's listed for) */
@@ -39,23 +40,23 @@ const SUGGEST = {
     ["ss -tulpn", "the ports it listens on: 123 for time, 514 for logs, 22 for SSH"], ["ip -br a", "its one port and address"], ["timedatectl", "its own clock, synchronised"]]
 };
 SUGGEST.dc2 = SUGGEST.dc1;
-/* each closet switch's, from what's on it: the old ones show what they lack */
-closets().switches.forEach(function (x) {
+/* each closet switch's, from what's on it: the old ones show what they lack (Building 1's since slice 4) */
+closets().switches.concat(closets1().switches).forEach(function (x) {
   const ports = Object.keys(x.ports).sort(function (a, b) { return a.localeCompare(b, "en", { numeric: true }); }), first = ports[0].toLowerCase(), phone = ports.find(function (k) { return x.ports[k].phone; });
-  const v = x.ports[ports[0]].vlan, old = OLD.indexOf(x.id) >= 0;
+  const v = x.ports[ports[0]].vlan, old = x.model === "MSW-1100";
   SUGGEST[x.id] = (old ? [["show version", "the model and its software: an MSW-1100, long out of support"], ["show interfaces status", "every port: 100 Mb/s at most, the fibre uplink at 1 Gb/s"],
-    ["show port-security", "nothing: no port is secured (the register's open finding)"], ["show power inline", "refused: this switch gives no power, so each desk phone has its own adapter", "refused"]]
+    ["show port-security", "nothing: no port is secured (the register's open finding)"], ["show power inline", "refused: this switch gives no power" + (phone ? ", so each desk phone has its own adapter" : ": nothing on it needs any (cameras and access points are on the newer switches)"), "refused"]]
     : [["show interfaces status", "every port: what's connected, its VLAN and speed"], ["show power inline", "the power each port gives what's plugged in, and what the switch has left"],
       ["show port-security", "every port in use secured: how many addresses each may have, and what happens to a stranger (Restrict)"]].concat(x.model === "MSW-2900P" && ports.some(function (k) { return x.ports[k].dhcp; }) ? [["show ip dhcp snooping binding", "the address each desk was given, and the port it's on"]] : []))
     .concat([["show lldp neighbors", "what's on its ports that says what it is: phones, cameras, access points, the distribution switch"], ["show mac address-table", "the addresses it has heard, and on which ports"],
-      ["show interfaces trunk", "its fibre uplink to the distribution switch, and the VLANs it carries"], ["show spanning-tree vlan " + v, "VLAN " + v + "'s tree: the root, and its one way there (the uplink)"]])
+      ["show interfaces trunk", "its fibre uplink to the distribution switch, and the VLANs it carries" + (ports.some(function (k) { return x.ports[k].trunk; }) ? "; and the imaging servers' trunks, tagged into every test bay" : "")], ["show spanning-tree vlan " + v, "VLAN " + v + "'s tree: the root, and its one way there (the uplink)"]])
     .concat(phone ? [["show interfaces " + phone.toLowerCase() + " switchport", "a desk's port: the computer's VLAN and the phone's voice VLAN"]] : [["show interfaces " + first, "its first port in use, in full"]]);
 });
 Object.assign(SUGGEST, SUGGEST1);   /* Building 1's (slice 3) */
 export const SUGGESTIONS = SUGGEST;
 const TAGS = { core1: ["routing", "switching", "resilience"], core2: ["routing", "switching", "resilience"], dist: ["switching", "segment"], dc1: ["routing", "archSec"], dc2: ["routing", "archSec"],
   fwedge: ["appliances", "defense", "infraSec"], fwprod: ["appliances", "segment", "infraSec"], edge: ["routing", "appliances", "access"], dcinfra: ["services", "monitor", "alerting"], ontxw: ["media"], cmhc: ["media"] };
-closets().switches.forEach(function (x) { TAGS[x.id] = OLD.indexOf(x.id) >= 0 ? ["life", "vulnsSec", "switching"] : ["switching", "install", "attacks"]; });
+closets().switches.concat(closets1().switches).forEach(function (x) { TAGS[x.id] = x.model === "MSW-1100" ? ["life", "vulnsSec", "switching"] : ["switching", "install", "attacks"]; });
 Object.assign(TAGS, TAGS1);
 const LINES = {
   ontxw: "Crosswater Fiber's own box, on the wall of the MDF: single-mode fibre in from the street, a copper Ethernet port out to the edge router (its Gi0/0). The provider manages it; it has no command line for the department.",
@@ -77,7 +78,7 @@ export function render(sim, id) {
   const host = x.sw && x.sw.hostname ? x.sw.hostname : x.host || "";
   const c = x.closet, mdl = x.model || x.sub, M = MODELS[mdl];
   const facts = '<dl class="facts"><dt>What it is</dt><dd>' + esc(x.label) + " (" + esc(deviceWord(x)) + ")</dd><dt>Model</dt><dd>" + esc(x.model || x.sub) + (M ? ": " + esc(M.what.charAt(0).toLowerCase() + M.what.slice(1)) : "") + "</dd>" + (host ? "<dt>Name</dt><dd class=\"mono\">" + esc(host) + "</dd>" : "") +
-    (c ? '<dt>Where</dt><dd class="lk"><span>Building 2,</span> <a href="#/idf/' + String(c.n).padStart(2, "0") + '">' + esc(c.name) + "</a>" : "<dt>Where</dt><dd>Building " + bn + ", " + placeOf(sim, id)) + "</dd><dt>Its job</dt><dd>" + esc(roleOf(id)) + "</dd></dl>";
+    (c ? '<dt>Where</dt><dd class="lk"><span>Building ' + bn + ',</span> <a href="' + closetHref(c) + '">' + esc(c.name) + "</a>" : "<dt>Where</dt><dd>Building " + bn + ", " + placeOf(sim, id)) + "</dd><dt>Its job</dt><dd>" + esc(roleOf(id)) + "</dd></dl>";
   const term = x.sw || x.kind === "server";
   const sug = (SUGGEST[id] || []).map(function (s, i) { return '<li><button type="button" class="cmd" data-cmd="' + esc(s[0]) + '"><span class="mono">' + esc(s[0]) + "</span></button><span class=\"why\">" + esc(s[1]) + "</span></li>"; }).join("");
   const cli = term ? '<div class="term-wrap"><div class="term" id="term" role="log" aria-live="polite" aria-label="' + esc(host) + '&rsquo;s command line output" tabindex="0"></div>' +
@@ -90,7 +91,7 @@ export function render(sim, id) {
   const is3d = is3dOf(x);
   const KIT = { "MSW-1100": "48 ports at 10 or 100 Mb/s and two fibre slots", "MSW-2900P": "48 PoE+ ports and four SFP+ slots", "MSW-4800F": "48 SFP+ slots and four copper ports" };
   const stand = x.sw && x.sw.layout ? "The model, from a photograph of the real kind of equipment, with this switch&rsquo;s own ports (" + esc(KIT[mdl] || mdl) + "): drag it, or use the arrow keys, to turn it. A lit port has a live link, on a cable or with a device plugged in." : "";
-  const rec = c ? closets().switches.find(function (r) { return r.id === id; }) : null;
+  const rec = c ? closets().switches.concat(closets1().switches).find(function (r) { return r.id === id; }) : null;
   const pi = id === "dist" ? pairInfo() : null;
   const pair = pi ? section("pair", "Beside it in the rack", "", '<p class="prose1">Plugged into its two other copper ports, from photographs of the real kind of equipment: the phone system, <span class="mono">' + esc(PBX.name) + "</span> (PX-3200, " +
     '<span class="mono">' + esc(PBX.ip) + "</span>), on <span class=\"mono\">Gi0/3</span> in VLAN " + PBX.vlan + ", the voice VLAN, with the building&rsquo;s " + pi.phones + " desk phones registered to it; and the wireless controller, <span class=\"mono\">" + esc(WLC.name) + "</span> (AC-5200, " +

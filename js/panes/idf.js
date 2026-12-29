@@ -8,6 +8,8 @@ import { STILL } from "../kd/vulns.js";
 import { esc, n, pill, section, head, table, kpi } from "./ui.js";
 
 const pad = function (v) { return String(v).padStart(2, "0"); };
+/* a closet's own page: Building 2's at #/idf/NN (since slice 2), Building 1's at #/building/1/idf/NN (slice 4) */
+export const closetHref = function (c) { return (c.building === 1 ? "#/building/1/idf/" : "#/idf/") + pad(c.n); };
 export const closetOf = function (num) { return IDFS.find(function (c) { return c.n === +num; }) || null; };
 /* the long name a switch prints for a short one */
 const long = function (p) { return p.replace(/^Te/, "TenGigabitEthernet").replace(/^Gi/, "GigabitEthernet").replace(/^Fa/, "FastEthernet"); };
@@ -18,18 +20,18 @@ function statusOf(sim, x) {
 }
 const portOrder = function (a, b) { return a.localeCompare(b, "en", { numeric: true }); };
 /* what one port has on it, in words */
-function what(p) {
+export function what(p) {
   const g = GEAR[p.kind];
   if (p.kind === "pc") return "Desk " + esc(p.desk) + ": computer <span class=\"mono\">" + esc(p.name) + "</span>" + (p.phone ? ", behind desk phone <span class=\"mono\">" + esc(p.phone.name) + "</span> (" + esc(GEAR.phone.model) + ", extension " + esc(p.phone.ext) + ")" : "");
   if (p.kind === "door") return esc(g.what) + " <span class=\"mono\">" + esc(p.name) + "</span> (" + esc(g.model) + "), its badge readers " + p.readers.map(function (r) { return '<span class="mono">' + esc(r) + "</span>"; }).join(", ") + " wired to it";
-  return esc(g.what) + " <span class=\"mono\">" + esc(p.name) + "</span>" + (g.model ? " (" + esc(g.model) + ")" : "");
+  return esc(g.what) + " <span class=\"mono\">" + esc(p.name) + "</span>" + (g.model ? " (" + esc(g.model) + ")" : "") + (p.antenna ? ", its RF port cabled to " + esc(p.antenna) : "");
 }
 /* the table of a switch's ports in use: the port, what's on it, its VLAN (and voice VLAN), its address, the power it draws */
 export function portsTable(sim, x) {
   const st = statusOf(sim, x), poe = !!MODELS[x.model].poeBudget;
   const rows = Object.keys(x.ports).sort(portOrder).map(function (pn) {
     const p = x.ports[pn], s = st[pn], w = watts(p);
-    return ['<span class="mono">' + esc(pn) + "</span>", what(p), '<span class="mono">' + p.vlan + (p.voice ? " + voice " + p.voice : "") + "</span>",
+    return ['<span class="mono">' + esc(pn) + "</span>", what(p), '<span class="mono">' + p.vlan + (p.voice ? " + voice " + p.voice : "") + (p.trunk ? " untagged, " + p.trunk.filter(function (v) { return v !== p.vlan; }).join(", ") + " tagged (a trunk)" : "") + "</span>",
       '<span class="mono">' + esc(p.ip) + (p.phone ? "<br>" + esc(p.phone.ip) : "") + "</span>" + (p.dhcp ? ' <span class="small">(DHCP)</span>' : ""),
       poe ? (w ? w.toFixed(1) + " W" : "&mdash;") : (p.phone ? "Phone on its own power adapter" : w ? "Its own power supply" : "&mdash;"),
       s === "connected" ? pill("ok", "Connected") : pill("bad", s || "not seen")];
@@ -37,15 +39,15 @@ export function portsTable(sim, x) {
   return table(x.host + ": the ports in use", [{ t: "Port" }, { t: "What's plugged in" }, { t: "VLAN" }, { t: "Address" }, { t: "Power" }, { t: "State" }], rows);
 }
 /* power over Ethernet in use and in all, from the switch's own show power inline */
-function power(sim, x) {
+export function power(sim, x) {
   if (!MODELS[x.model].poeBudget) return null;
   const m = /^1\s+([\d.]+)\s+([\d.]+)\s/m.exec(viewSession(sim, x.id).run("show power inline").out.join("\n")); return m ? { all: +m[1], used: +m[2] } : null;
 }
 
 /* the line's controllers and operator panels, switch by switch, port by port */
 /* the closet's first desk phone on a switch that powers it (the old switches' phones have power adapters) */
-const deskPhoneOf = function (sws) {
-  for (const x of sws) { if (OLD.indexOf(x.id) >= 0) continue; const pn = Object.keys(x.ports).sort(portOrder).find(function (k) { return x.ports[k].phone; }); if (pn) return { x: x, pn: pn, p: x.ports[pn] }; }
+export const deskPhoneOf = function (sws) {
+  for (const x of sws) { if (x.model === "MSW-1100") continue; const pn = Object.keys(x.ports).sort(portOrder).find(function (k) { return x.ports[k].phone; }); if (pn) return { x: x, pn: pn, p: x.ports[pn] }; }
   return null;
 };
 const lineGear = function (sws) { const out = []; sws.forEach(function (x) { Object.keys(x.ports).sort(portOrder).forEach(function (pn) { const p = x.ports[pn]; if (p.kind === "plc" || p.kind === "hmi") out.push({ s: x.s, pn: pn, p: p }); }); }); return out; };
@@ -69,7 +71,7 @@ function secWords(g, c) {
   let what = esc(g.label) + ' <span class="mono">' + esc(p.name) + "</span> (" + esc(g.model) + ") on " + at(g) + ", VLAN " + p.vlan + ', <span class="mono">' + esc(p.ip) + "</span>";
   let list = [];
   if (/ptz|dome|bullet|turret/.test(g.kind)) {
-    what += ": its switch powers it (PoE, class " + cls + ", " + CLASS_W[cls].toFixed(1) + " W set aside). Its pigtail ends in a waterproof coupler that takes the patch cord. It sends its video across the network to " + (c.kind === "production" ? "the line&rsquo;s recorder" + (rec ? ', <span class="mono">' + esc(rec.p.name) + "</span>" : "") : "the office block&rsquo;s two recorders, B2-NVR-7 and B2-NVR-8") + ".";
+    what += ": its switch powers it (PoE, class " + cls + ", " + CLASS_W[cls].toFixed(1) + " W set aside). Its pigtail ends in a waterproof coupler that takes the patch cord. It sends its video across the network to " + (p.nvr ? 'its recorder, <span class="mono">' + esc(p.nvr) + "</span>" : c.kind === "production" ? "the line&rsquo;s recorder" + (rec ? ', <span class="mono">' + esc(rec.p.name) + "</span>" : "") : "the office block&rsquo;s two recorders, B2-NVR-7 and B2-NVR-8") + ".";
     list = [["LAN", "the patch cord to " + at(g)]];
   } else if (g.kind === "nvr") {
     what += ". Its LAN 1 is cabled to the switch, the only port lit. Its own 16 PoE camera ports are empty: this site&rsquo;s cameras take their power from the closet&rsquo;s switches and send their video to the recorder across the network." +
@@ -83,14 +85,16 @@ function secWords(g, c) {
   return { what: what, list: list.map(function (q) { return '<li><span><span class="mono">' + q[0] + "</span>:</span> <span>" + q[1] + "</span></li>"; }).join("") };
 }
 /* each model's own buttons, the ones straight after its holder */
-const bind = function (holder, v) { const ctl = holder.nextElementSibling; if (ctl) ctl.querySelectorAll("button").forEach(function (b) { b.addEventListener("click", function () { if (b.dataset.v) v.look(b.dataset.v); else if (b.dataset.t) v.turn(+b.dataset.t); else v.zoom(+b.dataset.z); }); }); };
+export const bind = function (holder, v) { const ctl = holder.nextElementSibling; if (ctl) ctl.querySelectorAll("button").forEach(function (b) { b.addEventListener("click", function () { if (b.dataset.v) v.look(b.dataset.v); else if (b.dataset.t) v.turn(+b.dataset.t); else v.zoom(+b.dataset.z); }); }); };
 /* the live part: a production closet's 3D controller and panel, or an office closet's desk phone; and the closet's security gear */
-export function mount(root, sim, num) {
-  const c = closetOf(num); if (!c) return;
+export function mount(root, sim, num) { const c = closetOf(num); if (c) mountCloset(root, c); }
+/* the 3D parts of a closet's page, in either building: its desk phone or its line's kit (#m3d), its cameras, recorder and door (#m3d3);
+   more(M) mounts a page's own others */
+export function mountCloset(root, c, more) {
   const holder = root.querySelector("#m3d"), h3 = root.querySelector("#m3d3");
-  const dp = c.kind === "production" ? null : deskPhoneOf(c.switches);
+  const dp = holder && holder.dataset.phone ? deskPhoneOf(c.switches) : null;
   import("../kd/view3d.js").then(function (M) {
-    if (holder) {
+    if (holder && (dp || holder.dataset.line)) {
       const v = dp ? M.mount(holder, { label: "desk phone " + dp.p.phone.name, model: GEAR.phone.model }, new Set(), M.phoneModel({ ext: dp.p.phone.ext, name: dp.p.phone.name, ip: dp.p.phone.ip, lan: true, pc: true }))
         : M.mount(holder, { label: "line " + c.n + "\u2019s controller and operator panel", model: GEAR.plc.model + " and " + GEAR.hmi.model }, new Set(), M.lineModel(c.n));
       if (v) { bind(holder, v); window.__m3d = v; }
@@ -108,22 +112,37 @@ export function mount(root, sim, num) {
         });
       });
     }
-  }).catch(function (e) { (holder || h3).insertAdjacentHTML("beforeend", '<p class="note">The 3D model didn&rsquo;t load (' + esc(e.message) + ").</p>"); });
+    if (more) more(M);
+  }).catch(function (e) { (holder || h3 || root.querySelector(".m3d-wrap")).insertAdjacentHTML("beforeend", '<p class="note">The 3D model didn&rsquo;t load (' + esc(e.message) + ").</p>"); });
 }
 
 /* the closet's cameras, recorder and doors: the counts, the doors in words, and one viewer with a button for each kind of gear */
-function security(c, sws, doors) {
+export function security(c, sws, doors, intro) {
   const gear = securityGear(sws); if (!gear.length) return "";
   const all = [].concat.apply([], sws.map(function (x) { return Object.keys(x.ports).map(function (k) { return x.ports[k]; }); })), w0 = secWords(gear[0], c);
   const cams = all.filter(function (p) { return /dome|ptz|bullet|turret/.test(p.kind); }), old = cams.filter(function (p) { return p.kind === "ptzold"; }).length;
   const kinds = ["ptz", "dome", "bullet", "turret", "ptzold"].map(function (k) { const n = all.filter(function (p) { return p.kind === k; }).length; return n ? n + " " + GEAR[k].model : ""; }).filter(Boolean).join(", ");
   const btn = '<div class="m3d-ctl" role="group" aria-label="Turn the model"><button type="button" data-v="front">Front</button><button type="button" data-v="back">Back</button><button type="button" data-v="ports">Close up</button>' +
     '<button type="button" data-t="-30">Turn left</button><button type="button" data-t="30">Turn right</button><button type="button" data-z="0.8">Closer</button><button type="button" data-z="1.25">Further</button></div>';
-  return section("security", "Cameras, the recorder and the doors", "", '<p class="prose1">' + cams.length + " cameras (" + kinds + ") on VLAN " + cams[0].vlan + ", each powered by its switch" + (old ? "; the older PTZ-680s have no 3D model yet (no photograph of one)" : "") + ". " +
+  return section("security", "Cameras, the recorder and the doors", "", '<p class="prose1">' + (intro || cams.length + " cameras (" + kinds + ") on VLAN " + cams[0].vlan + ", each powered by its switch" + (old ? "; the older PTZ-680s have no 3D model yet (no photograph of one)" : "") + ". ") +
     (doors.length ? "Doors: " + doors.map(function (p) { return what(p); }).join("; ") + "." : "") + "</p>" +
     '<h3 class="h3">The gear, one at a time</h3><p class="prose1">The first of each kind in this closet, built from photographs of the real equipment' + (gear.some(function (g) { return g.kind === "dome"; }) ? " (the ceiling dome is E4&rsquo;s model)" : "") + ". Pick one, then drag it, or use the arrow keys, to turn it. A lit port has a live link.</p>" +
     '<div class="m3d-pick" id="sec-pick" role="group" aria-label="Show">' + gear.map(function (g, i) { return '<button type="button" data-gear="' + g.kind + '" aria-pressed="' + (i ? "false" : "true") + '">' + esc(g.label) + " (" + esc(g.model) + ")</button>"; }).join("") + "</div>" +
     '<p class="prose1" id="m3d3-what" aria-live="polite">' + w0.what + '</p><div class="m3d-wrap" id="m3d3"></div>' + btn + '<ul class="small plain lines" id="m3d3-list">' + w0.list + "</ul>", ["physSec", "install", "segment"]);
+}
+
+/* a desk phone on a switch that powers it, from the owner's photograph (both buildings' closets): old is the closet's MSW-1100s */
+export function phoneSection(c, sws, old) {
+  const dp = deskPhoneOf(sws);
+  return dp ? section("phone", "A desk phone", "", '<p class="prose1">Desk phone <span class="mono">' + esc(dp.p.phone.name) + "</span> (" + esc(GEAR.phone.model) + "), extension " + esc(dp.p.phone.ext) + ", at desk " + esc(dp.p.desk) +
+    ", from a photograph of the real kind of phone (this closet&rsquo;s are all alike): drag it, or use the arrow keys, to turn it. Its LAN port is cabled to port <span class=\"mono\">" + esc(dp.pn) + "</span> of switch " + dp.x.s +
+    ", which powers it (PoE, class " + GEAR.phone.cls + "). The desk&rsquo;s computer, <span class=\"mono\">" + esc(dp.p.name) + "</span>, plugs into the phone&rsquo;s PC port: the phone tags its own calls for VLAN " + dp.p.voice + ", the voice VLAN, and passes the computer&rsquo;s traffic on untagged, for VLAN " + dp.p.vlan + ". " +
+    "A lit port has a live link." + (old.length ? " The phones on the MSW-1100 can&rsquo;t take power from it: each has a power adapter in its DC 5V jack." : "") + "</p>" +
+    '<div class="m3d-wrap" id="m3d" data-phone="' + esc(dp.p.phone.name) + '"></div><div class="m3d-ctl" role="group" aria-label="Turn the model"><button type="button" data-v="front">Front</button><button type="button" data-v="back">Back</button><button type="button" data-v="ports">Close up</button>' +
+    '<button type="button" data-t="-30">Turn left</button><button type="button" data-t="30">Turn right</button><button type="button" data-z="0.8">Closer</button><button type="button" data-z="1.25">Further</button></div>' +
+    '<ul class="small plain lines" id="m3d-list"><li><span><span class="mono">LAN</span>:</span> <span>port <span class="mono">' + esc(dp.pn) + "</span> of switch " + dp.x.s + ', VLAN ' + dp.p.voice + ' tagged and VLAN ' + dp.p.vlan + " untagged</span></li>" +
+    '<li><span><span class="mono">PC</span>:</span> <span>computer <span class="mono">' + esc(dp.p.name) + "</span></span></li>" +
+    '<li><span><span class="mono">HANDSET</span>:</span> <span>the handset&rsquo;s coiled cord</span></li><li><span><span class="mono">DC 5V</span>:</span> <span>nothing: the switch powers the phone</span></li></ul>', ["switching", "install"]) : "";
 }
 
 export function title(num) { const c = closetOf(num); return c ? c.name : "Not found"; }
@@ -157,16 +176,7 @@ export function render(sim, num) {
     '<div class="m3d-wrap" id="m3d" data-line="' + c.n + '"></div><div class="m3d-ctl" role="group" aria-label="Turn the model"><button type="button" data-v="front">Front</button><button type="button" data-v="back">Back</button><button type="button" data-v="ports">Ports, close up</button>' +
     '<button type="button" data-t="-30">Turn left</button><button type="button" data-t="30">Turn right</button><button type="button" data-z="0.8">Closer</button><button type="button" data-z="1.25">Further</button></div>' +
     '<ul class="small plain lines" id="m3d-list">' + lineGear(sws).map(function (g) { return "<li><span>" + esc(GEAR[g.p.kind].model) + ' <span class="mono">' + esc(g.p.name) + "</span>:</span> <span>port " + '<span class="mono">' + esc(g.pn) + "</span> of switch " + g.s + "</span></li>"; }).join("") + "</ul>", ["segment", "archSec"]) : "";
-  const dp = c.kind === "production" ? null : deskPhoneOf(sws);
-  const phone = dp ? section("phone", "A desk phone", "", '<p class="prose1">Desk phone <span class="mono">' + esc(dp.p.phone.name) + "</span> (" + esc(GEAR.phone.model) + "), extension " + esc(dp.p.phone.ext) + ", at desk " + esc(dp.p.desk) +
-    ", from a photograph of the real kind of phone (this closet&rsquo;s are all alike): drag it, or use the arrow keys, to turn it. Its LAN port is cabled to port <span class=\"mono\">" + esc(dp.pn) + "</span> of switch " + dp.x.s +
-    ", which powers it (PoE, class " + GEAR.phone.cls + "). The desk&rsquo;s computer, <span class=\"mono\">" + esc(dp.p.name) + "</span>, plugs into the phone&rsquo;s PC port: the phone tags its own calls for VLAN " + dp.p.voice + ", the voice VLAN, and passes the computer&rsquo;s traffic on untagged, for VLAN " + dp.p.vlan + ". " +
-    "A lit port has a live link." + (old.length ? " The phones on the MSW-1100 can&rsquo;t take power from it: each has a power adapter in its DC 5V jack." : "") + "</p>" +
-    '<div class="m3d-wrap" id="m3d" data-phone="' + esc(dp.p.phone.name) + '"></div><div class="m3d-ctl" role="group" aria-label="Turn the model"><button type="button" data-v="front">Front</button><button type="button" data-v="back">Back</button><button type="button" data-v="ports">Close up</button>' +
-    '<button type="button" data-t="-30">Turn left</button><button type="button" data-t="30">Turn right</button><button type="button" data-z="0.8">Closer</button><button type="button" data-z="1.25">Further</button></div>' +
-    '<ul class="small plain lines" id="m3d-list"><li><span><span class="mono">LAN</span>:</span> <span>port <span class="mono">' + esc(dp.pn) + "</span> of switch " + dp.x.s + ', VLAN ' + dp.p.voice + ' tagged and VLAN ' + dp.p.vlan + " untagged</span></li>" +
-    '<li><span><span class="mono">PC</span>:</span> <span>computer <span class="mono">' + esc(dp.p.name) + "</span></span></li>" +
-    '<li><span><span class="mono">HANDSET</span>:</span> <span>the handset&rsquo;s coiled cord</span></li><li><span><span class="mono">DC 5V</span>:</span> <span>nothing: the switch powers the phone</span></li></ul>', ["switching", "install"]) : "";
+  const phone = c.kind === "production" ? "" : phoneSection(c, sws, old);
   return head('<a href="#/">The CIO&rsquo;s chair</a> &middot; <a href="#/building/2">Building 2</a> &middot; <a href="#/building/2#closets">The closets</a>', c.name, esc(kind) + ": " + esc(c.serves) + ".") +
     '<div class="readonly"><p><b>Read-only.</b> Every port as the switches report it. Open a switch for its own command line.</p></div>' +
     '<div class="kpis">' + kpi("Switches", String(sws.length), old.length ? old.length + " out of support" : "all MSW-2900P") + kpi("Ports in use", n(all.length), "of " + n(48 * sws.length)) +

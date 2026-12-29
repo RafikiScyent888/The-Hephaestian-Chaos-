@@ -40,7 +40,15 @@ export const GEAR = {
   plc: { what: "Production line controller", model: "CTL-420", answers: true },
   hmi: { what: "Operator touch panel", model: "HMI-700", answers: true },
   wlc: { what: "Wireless LAN controller", model: "AC-5200", caps: "W", answers: true },
-  pbx: { what: "Phone system", model: "PX-3200", caps: "T", answers: true }
+  pbx: { what: "Phone system", model: "PX-3200", caps: "T", answers: true },
+  /* Building 1's (slice 4: b1idf.js) */
+  gcs910: { what: "Ground control station", model: "GCS-910", answers: true },
+  gcs400: { what: "Ground control station", model: "GCS-400", answers: true },
+  wx: { what: "Range weather station", answers: true },
+  rsd: { what: "Range-safety display", answers: true },
+  img: { what: "Imaging server", model: "RK-2650", answers: true },
+  srv: { what: "AI server under test", answers: true },   /* it answers a ping in its bay: only the bay having no gateway keeps the rest of the site out */
+  bmc: { what: "Server management controller (BMC)", answers: true }
 };
 export const CLASS_W = { 1: 4.0, 2: 7.0, 3: 15.4, 4: 30.0 };   /* what a switch sets aside for each class (IEEE 802.3af/at) */
 const CODE = { pc: 1, phone: 2, ap: 3, dome: 4, ptz: 4, bullet: 4, turret: 4, ptzold: 4, door: 5, nvr: 6, printer: 7, plc: 8, hmi: 9, mes: 10, wlc: 11, pbx: 12, wifi: 13 };

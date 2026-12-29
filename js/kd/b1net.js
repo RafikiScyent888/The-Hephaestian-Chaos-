@@ -15,8 +15,8 @@
    - Building 1's two core switches (MSW-3900X) gateway Kedalion's own nine VLANs here (management, the five camera and door networks,
      IT, voice, guest) with standby, even VLANs led by core 1 as in Building 2, and reach Building 2's cores over two single-mode fibre
      runs (1000BASE-LX, OS2) by different ducts; OSPF area 0 across the site, so the data centre and the internet edge are learned;
-   - the distribution switch (MSW-4800F), layer 2: a trunk to each core and to each tenant's two switches; the twelve closets' runs
-     (Te0/1 to 34) come with slice 4;
+   - the distribution switch (MSW-4800F), layer 2: a trunk to each core and to each tenant's two switches, and since slice 4 to each of
+     the twelve closets' 34 switches (Te0/1 to 34: b1idf.js), and Building 1's wireless controller on Gi0/1;
    - the backup line: Corvus Orbital's satellite kit (OT-450) on the roof of Prairie Point's half, its router in bypass mode (so the
      department's own router holds the address the service hands out, from the shared range 100.64.0.0/10), an edge router (BR-4200)
      translating Building 1's addresses onto it, and a firewall (FW-2110) inside it. The cores' way out to it is a floating static route
@@ -25,7 +25,8 @@
 import { newSwitch, session, exec } from "../net/swcli.js";
 import { newFirewall } from "../net/fwcli.js";
 import { newRouter } from "../net/rtcli.js";
-import { MODELS } from "./b2idf.js";
+import { MODELS, bindingsOf } from "./b2idf.js";
+import { closets1, closetLines1, attachedOf1, distAttached1, DIST1_COPPER, allowedOf1 } from "./b1idf.js";
 
 export const B1 = { b: 10, mask: "255.255.255.0", M30: "255.255.255.252" };
 const ip = function (v, h) { return "10." + B1.b + "." + v + "." + h; };
@@ -47,7 +48,7 @@ export const VLANS1 = [
   K(51, "CAM-EXT", "Cameras outside: the car parks, the loading bays and the fence line", "security"),
   K(52, "DOOR-ACCESS", "Door controllers (AXR-8) and badge readers (PR-300)", "security"),
   K(53, "CAM-PPS", "Cameras inside Prairie Point's half", "security"),
-  K(54, "CAM-RANGE", "The PTZ cameras over the drone test range", "security"),
+  K(54, "CAM-RANGE", "The drone test range's cameras: PTZ cameras to follow a flight, bullets along the range", "security"),
   K(62, "IT", "Kedalion IT's desks in Building 1", "office"),
   K(70, "VOICE", "KD-210 desk phones, registered to the PX-3200 in Building 2", "office"),
   K(80, "GUEST-WIFI", "Visitors' wireless: the internet only", "guest"),
@@ -189,10 +190,20 @@ export function buildB1(kit) {
     lines.push.apply(lines, kit.trunk("te0/47", KVLANS1.map(function (v) { return v.id; }), HOSTS1.b1core1));
     lines.push.apply(lines, kit.trunk("te0/48", KVLANS1.map(function (v) { return v.id; }), HOSTS1.b1core2));
     Object.keys(TENANTS1).forEach(function (t) { TENANTS1[t].sw.forEach(function (s) { lines.push.apply(lines, kit.trunk(DIST1[s].toLowerCase(), tenantVlans(t).map(function (v) { return v.id; }), HOSTS1[s])); }); });
+    /* slice 4: each closet switch's run, its trunk carrying only that closet's VLANs; the wireless controller, its clients' VLANs */
+    closets1().switches.forEach(function (x) { lines.push.apply(lines, kit.trunk(x.distPort.toLowerCase(), allowedOf1(x.closet), x.host)); });
+    lines.push.apply(lines, kit.trunk("gi0/1", DIST1_COPPER["Gi0/1"].trunk, DIST1_COPPER["Gi0/1"].name));
     lines.push("interface vlan 10", "description NET-MGMT", "ip address " + MGMT1.b1dist + " " + B1.mask, "no shutdown", "exit", "ip default-gateway " + ip(10, 1));
-    const spare = []; for (let k = 1; k <= 42; k++) spare.push("te0/" + k); for (let k = 1; k <= 4; k++) spare.push("gi0/" + k);
+    const spare = []; for (let k = closets1().switches.length + 1; k <= 42; k++) spare.push("te0/" + k); for (let k = 2; k <= 4; k++) spare.push("gi0/" + k);
     lines.push.apply(lines, kit.park(spare));
     return kit.run(sw, lines);
+  }
+  /* a closet switch (b1idf.js), slice 4: its locks and services as every Kedalion switch has them, then its own ports */
+  function closetSwitch(x) {
+    const M = MODELS[x.model], sw = newSwitch({ l3: M.l3, mac: kit.swMac(0x60 + x.closet.n, x.s), layout: M.layout, model: x.model, modelText: M.text, image: M.image, poeBudget: M.poeBudget });
+    kit.run(sw, kit.lock(x.host).concat(kit.services(), closetLines1(x, function (ids) { return kit.vlanLines(VLANS1.filter(function (v) { return ids.indexOf(v.id) >= 0; })); })));
+    sw.snoopBind = bindingsOf(x);   /* what its DHCP snooping has seen: the computers' and phones' leases */
+    return sw;
   }
   /* a tenant's own layer 3 switch: n is 1 or 2 */
   function tenantSwitch(t, n) {
@@ -262,11 +273,12 @@ export function buildB1(kit) {
   }
 
   const SR = "1000BASE-SX", LX = "1000BASE-LX", here = { building: 1 };
+  const distSlots = function () { const o = { "Te0/43": SR, "Te0/44": SR, "Te0/45": SR, "Te0/46": SR, "Te0/47": SR, "Te0/48": SR }; closets1().switches.forEach(function (x) { o[x.distPort] = SR; }); return o; };
   const swd = function (id, label, sub, sw, sfp) { return Object.assign({ id: id, kind: "mswitch", label: label, sub: sub, on: true, mac: sw.mac, sw: sw }, here, sfp ? { sfp: sfp } : {}); };
   const devices = {
     b1core1: swd("b1core1", "Building 1 core switch 1", "MSW-3900X", core(1), { SFP1: SR, SFP2: LX, SFP3: null, SFP4: null }),
     b1core2: swd("b1core2", "Building 1 core switch 2", "MSW-3900X", core(2), { SFP1: SR, SFP2: LX, SFP3: null, SFP4: null }),
-    b1dist: swd("b1dist", "Building 1 distribution switch", "MSW-4800F", dist(), { "Te0/43": SR, "Te0/44": SR, "Te0/45": SR, "Te0/46": SR, "Te0/47": SR, "Te0/48": SR }),
+    b1dist: Object.assign(swd("b1dist", "Building 1 distribution switch", "MSW-4800F", dist(), distSlots()), { attached: distAttached1() }),
     hasw1: swd("hasw1", "Harrowgate's switch 1", "MSW-3900X", tenantSwitch("harrowgate", 1), { SFP1: SR, SFP2: null, SFP3: null, SFP4: null }),
     hasw2: swd("hasw2", "Harrowgate's switch 2", "MSW-3900X", tenantSwitch("harrowgate", 2), { SFP1: SR, SFP2: null, SFP3: null, SFP4: null }),
     ppsw1: swd("ppsw1", "Prairie Point's switch 1", "MSW-3900X", tenantSwitch("prairiepoint", 1), { SFP1: SR, SFP2: null, SFP3: null, SFP4: null }),
@@ -278,6 +290,7 @@ export function buildB1(kit) {
     corvus: Object.assign({ id: "corvus", kind: "ont", isp: "isp3", label: "Corvus Orbital's satellite router (bypass mode)", sub: "Satellite router", on: true }, here),
     satkit: Object.assign({ id: "satkit", kind: "dish", label: "Corvus Orbital's satellite kit", sub: SAT.kit, on: true }, here)
   };
+  closets1().switches.forEach(function (x) { devices[x.id] = Object.assign(swd(x.id, "Building 1 " + x.closet.name + " switch " + x.s, x.model, closetSwitch(x), { [x.uplink]: SR }), { attached: attachedOf1(x), closet: x.closet }); });
   const cab = function (id, a, ap, b, bp, kind) { const c = { id: id, kind: kind || "cat6", a: { dev: a, port: ap, seated: true }, b: { dev: b, port: bp, seated: true }, cond: "good", length: 3 };
     if (kind === "fibre") Object.assign(c, { fiber: "MMF", jacket: "OM3 50/125 µm MULTIMODE", polarity: "ab" });
     if (kind === "coax") Object.assign(c, { a: { dev: a, port: ap, seated: true, tight: true }, b: { dev: b, port: bp, seated: true, tight: true }, length: 30 });
@@ -291,7 +304,10 @@ export function buildB1(kit) {
   UPLINKS.forEach(function (u, i) { const c = cab("c-uplink-" + (i + 1), u.a, "SFP2", u.b, "SFP2", "fibre"); Object.assign(c, { fiber: "SMF", jacket: "OS2 9/125 µm SINGLE-MODE", length: u.length, duct: u.duct }); cables.push(c); });
   /* the roof: the kit's cable down to its router in the MDF, the router's LAN 1 to the edge router */
   cables.push(cab("c-satkit", "satkit", "CABLE", "corvus", "DISH", "coax"), cab("c-corvus", "corvus", "LAN 1", "satedge", "Gi0/0"));
-  const rooms = {}; Object.keys(devices).forEach(function (id) { rooms[id] = id === "satkit" ? "b1roof" : "b1mdf"; });
-  return { devices: devices, cables: cables, rooms: rooms, roomNames: { b1mdf: "MDF (Building 1)", b1roof: "Roof (Building 1, Prairie Point's half)" },
+  /* slice 4: each closet switch's own run of OM3 to the distribution switch, 1000BASE-SX at both ends */
+  closets1().switches.forEach(function (x) { const c = cab("c-" + x.id, x.id, x.uplink, "b1dist", x.distPort, "fibre"); c.length = 30 + ((x.closet.n * 41 + x.s * 13) % 120); cables.push(c); });
+  const rooms = {}, roomNames = { b1mdf: "MDF (Building 1)", b1roof: "Roof (Building 1, Prairie Point's half)" };
+  Object.keys(devices).forEach(function (id) { const c = devices[id].closet; rooms[id] = id === "satkit" ? "b1roof" : c ? "b1idf" + c.n : "b1mdf"; if (c) roomNames["b1idf" + c.n] = c.name + " (Building 1)"; });
+  return { devices: devices, cables: cables, rooms: rooms, roomNames: roomNames,
     isp3: { name: SAT.name, up: true, outage: false, gw: SAT.peer, core: SAT.peer, peer: SAT.peer, cust: SAT.cust, mask: SAT.mask, dns: [], cgnat: true } };
 }

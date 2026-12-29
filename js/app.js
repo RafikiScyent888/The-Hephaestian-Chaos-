@@ -13,6 +13,7 @@ import * as B1 from "./panes/b1.js";
 import * as B2 from "./panes/b2.js";
 import * as DEV from "./panes/device.js";
 import * as IDF from "./panes/idf.js";
+import * as IDF1 from "./panes/b1idf.js";
 import * as SOC from "./panes/soc.js";
 import * as VUL from "./panes/vulns.js";
 import { makeB2Sim } from "./kd/b2net.js";
@@ -45,10 +46,11 @@ function show(opts) {
   let title = "The CIO’s chair", which = "cio";
   try {
     if (!p.length) { app.innerHTML = CIO.render(); crumbs([["The CIO&rsquo;s chair"]]); }
+    else if (p[0] === "building" && p[1] === "1" && p[2] === "idf" && p[3]) { app.innerHTML = IDF1.render(sim(), p[3]); IDF1.mount(app, sim(), p[3]); crumbs([CHAIR, ["Building 1", "#/building/1"], [esc(IDF1.title(p[3]).replace(" (Building 1)", ""))]]); title = IDF1.title(p[3]); which = "b1"; }
     else if (p[0] === "building" && p[1] === "1") { app.innerHTML = B1.render(sim()); crumbs([CHAIR, ["Building 1"]]); title = "Building 1"; which = "b1"; }
     else if (p[0] === "building" && p[1] === "2") { app.innerHTML = B2.render(sim()); crumbs([CHAIR, ["Building 2"]]); title = "Building 2"; which = "b2"; }
     else if (p[0] === "building") { app.innerHTML = notYet(p[1]); crumbs([CHAIR, ["Building " + esc(p[1] || "")]]); title = "Building " + (p[1] || ""); }
-    else if (p[0] === "device" && p[1]) { const s = sim(), c = s.d[p[1]] && s.d[p[1]].closet; app.innerHTML = DEV.render(s, p[1]); DEV.mount(app, s, p[1]); crumbs([CHAIR, ["Building " + DEV.buildingOf(s.d[p[1]]), "#/building/" + DEV.buildingOf(s.d[p[1]])]].concat(c ? [[esc(c.name), "#/idf/" + String(c.n).padStart(2, "0")]] : [], [[esc(DEV.title(s, p[1]))]])); title = DEV.title(s, p[1]); which = "b" + DEV.buildingOf(s.d[p[1]]); }
+    else if (p[0] === "device" && p[1]) { const s = sim(), c = s.d[p[1]] && s.d[p[1]].closet; app.innerHTML = DEV.render(s, p[1]); DEV.mount(app, s, p[1]); crumbs([CHAIR, ["Building " + DEV.buildingOf(s.d[p[1]]), "#/building/" + DEV.buildingOf(s.d[p[1]])]].concat(c ? [[esc(c.name), IDF.closetHref(c)]] : [], [[esc(DEV.title(s, p[1]))]])); title = DEV.title(s, p[1]); which = "b" + DEV.buildingOf(s.d[p[1]]); }
     else if (p[0] === "idf" && p[1]) { app.innerHTML = IDF.render(sim(), p[1]); IDF.mount(app, sim(), p[1]); crumbs([CHAIR, ["Building 2", "#/building/2"], [esc(IDF.title(p[1]))]]); title = IDF.title(p[1]); which = "b2"; }
     else if (p[0] === "soc") { app.innerHTML = SOC.render(); crumbs([CHAIR, ["Security operations"]]); title = "Security operations"; which = "soc"; }
     else if (p[0] === "vulns" && p[1]) { app.innerHTML = VUL.renderOne(p[1]); crumbs([CHAIR, ["Vulnerability register", "#/vulns"], [esc(p[1])]]); title = p[1]; which = "vulns"; }

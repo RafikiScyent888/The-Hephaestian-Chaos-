@@ -19,6 +19,7 @@ import { Sim, swPort } from "../net/sim.js";
 import { lxStart, lxPrompt, lxExec } from "../net/linux.js";
 import { MODELS, CLOSETS, GEAR, closets, closetLines, attachedOf, distAttached, bindingsOf, allowedOf, DIST_COPPER } from "./b2idf.js";
 import { buildB1, UPLINKS, B1_IDS } from "./b1net.js";
+import { closets1, DIST1_COPPER } from "./b1idf.js";
 
 export const B2 = { b: 20, domain: "kedalion.internal", mask: "255.255.255.0", M30: "255.255.255.252" };
 /* the 17 VLANs that carry traffic, as the owner listed them: switches and routers; servers and printers; production wired and wireless;
@@ -311,7 +312,10 @@ const syncOf = function (sim, id) { return sim.d[id].kind === "brouter" ? sim.sy
 let STUB_IPS = null;
 export function stubAt(addr) {
   if (!STUB_IPS) { STUB_IPS = {}; closets().switches.forEach(function (x) { Object.keys(x.ports).forEach(function (n) { const p = x.ports[n]; STUB_IPS[p.ip] = { sw: x.id, port: n, vlan: p.vlan, kind: p.kind, name: p.name }; if (p.phone) STUB_IPS[p.phone.ip] = { sw: x.id, port: n, vlan: 70, kind: "phone", name: p.phone.name }; }); });
-    ["Gi0/3", "Gi0/4"].forEach(function (n) { const p = DIST_COPPER[n]; STUB_IPS[p.ip] = { sw: "dist", port: n, vlan: p.vlan, kind: p.kind, name: p.name }; }); }
+    ["Gi0/3", "Gi0/4"].forEach(function (n) { const p = DIST_COPPER[n]; STUB_IPS[p.ip] = { sw: "dist", port: n, vlan: p.vlan, kind: p.kind, name: p.name }; });
+    /* Building 1's closets (slice 4): every device with an address, and its wireless controller */
+    closets1().switches.forEach(function (x) { Object.keys(x.ports).forEach(function (n) { const p = x.ports[n]; STUB_IPS[p.ip] = { sw: x.id, port: n, vlan: p.vlan, kind: p.kind, name: p.name }; if (p.phone) STUB_IPS[p.phone.ip] = { sw: x.id, port: n, vlan: 70, kind: "phone", name: p.phone.name }; }); });
+    STUB_IPS[DIST1_COPPER["Gi0/1"].ip] = { sw: "b1dist", port: "Gi0/1", vlan: 10, kind: "wlc", name: DIST1_COPPER["Gi0/1"].name }; }
   return STUB_IPS[addr] || null;
 }
 export function stubAnswers(sim, from, addr) {

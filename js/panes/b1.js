@@ -2,6 +2,7 @@
    cores; two fibre runs to Building 2 and the satellite line as the backup way out (slice 3, 29 December 2026) */
 import { VLANS1, TENANTS1, UPLINKS, LINKS1, HOSTS1, MGMT1, DIST1, SAT, B1_IDS, tenantVlans } from "../kd/b1net.js";
 import { SPARE_VLANS, viewSession } from "../kd/b2net.js";
+import { idfs1, closets1 } from "../kd/b1idf.js";
 import { BUSINESSES } from "../kd/data.js";
 import { esc, n, pill, section, head, table, kpi, whoRole } from "./ui.js";
 
@@ -9,7 +10,7 @@ import { esc, n, pill, section, head, table, kpi, whoRole } from "./ui.js";
 export const ROLE1 = {
   b1core1: "Building 1's core switch 1: the gateway for Kedalion's even-numbered VLANs here (standby active), the backup for the odd ones; one of the two fibre runs to Building 2",
   b1core2: "Building 1's core switch 2: the gateway for Kedalion's odd-numbered VLANs here, the backup for the even ones; the other fibre run to Building 2",
-  b1dist: "Building 1's distribution switch, mostly fibre: layer 2 only; a trunk to each core and to each tenant's two switches (every slot not in use is parked and shut, kept for the twelve closets)",
+  b1dist: "Building 1's distribution switch, mostly fibre: layer 2 only; a trunk to each core, to each tenant's two switches and to each of the twelve closets' 34 switches, and the wireless controller on a copper port",
   hasw1: "Harrowgate's switch 1: the gateway for Harrowgate's even-numbered VLANs, behind its firewall", hasw2: "Harrowgate's switch 2: the gateway for Harrowgate's odd-numbered VLANs",
   ppsw1: "Prairie Point's switch 1: the gateway for Prairie Point's even-numbered VLANs, behind its firewall", ppsw2: "Prairie Point's switch 2: the gateway for Prairie Point's odd-numbered VLANs",
   fwhas: "Harrowgate's firewall: the building's cores outside it (security level 0), Harrowgate's two switches inside (100); nothing reaches Harrowgate's half without crossing it",
@@ -41,8 +42,8 @@ const TFW = function (t) { const T = TENANTS1[t], o = TENANTS1[t === "harrowgate
     ["show route", "its routes, all by OSPF: its own networks inside, everything else outside"], ["show ospf neighbor", "the two cores outside, its two switches inside"]]; };
 export const SUGGEST1 = {
   b1core1: B1CORE, b1core2: B1CORE,
-  b1dist: [["show interfaces trunk", "its six trunks: the two cores (Kedalion's VLANs) and the four tenant switches (each tenant's own)"], ["show interfaces status", "every slot: six in use, the rest parked for the closets"],
-    ["show vlan brief", "all 45 VLANs: it carries both halves', and routes none"], ["show spanning-tree vlan 97", "a Harrowgate VLAN: its root is Harrowgate's switch 2, which leads the odd-numbered VLANs (never a core)"], ["show lldp neighbors", "the two cores and the four tenant switches"]],
+  b1dist: [["show interfaces trunk", "its trunks: the 34 closet switches' runs (each only that closet's VLANs), the four tenant switches (each tenant's own), the two cores (Kedalion's) and the wireless controller"], ["show interfaces status", "every slot: Te0/1 to 34 the closets' runs, Te0/43 to 48 the MDF's, the rest parked and shut"],
+    ["show vlan brief", "all 45 VLANs: it carries both halves', and routes none"], ["show spanning-tree vlan 97", "a Harrowgate VLAN: its root is Harrowgate's switch 2, which leads the odd-numbered VLANs (never a core)"], ["show lldp neighbors", "what's at the other end of each cable: the 34 closet switches, the four tenant switches, the two cores and the wireless controller"]],
   hasw1: TSW("harrowgate"), hasw2: TSW("harrowgate"), ppsw1: TSW("prairiepoint"), ppsw2: TSW("prairiepoint"), fwhas: TFW("harrowgate"), fwpps: TFW("prairiepoint"),
   fwsat: [["show nameif", "inside and inside2 at 100 (the cores), outside at 0 (the satellite edge router)"], ["show route", "everything outward to the satellite edge router; Kedalion's addresses back through the cores"],
     ["show access-list", "OUTSIDE-IN: only the edge router's time and logs may start inward"], ["show ntp associations", "its clock, from kd-infra-01 by way of Building 2"]],
@@ -64,7 +65,7 @@ const BOX = {   /* the drawing's layout: x, y, width, the name in the box; every
   satkit: [380, 84, 240, "Satellite kit (roof)"], corvus: [380, 168, 240, "Satellite router"], satedge: [380, 252, 240, "Satellite edge router"], fwsat: [380, 336, 240, "Satellite firewall"],
   b1core1: [40, 440, 280, "Core switch 1"], b1core2: [680, 440, 280, "Core switch 2"],
   fwhas: [40, 560, 280, "Harrowgate's firewall"], b1dist: [380, 560, 240, "Distribution switch"], fwpps: [680, 560, 280, "Prairie Point's firewall"],
-  hasw1: [10, 680, 230, "Harrowgate sw 1"], hasw2: [250, 680, 230, "Harrowgate sw 2"], ppsw1: [520, 680, 230, "Prairie Point sw 1"], ppsw2: [760, 680, 230, "Prairie Point sw 2"]
+  hasw1: [10, 680, 220, "Harrowgate sw 1"], hasw2: [240, 680, 220, "Harrowgate sw 2"], ppsw1: [540, 680, 220, "Prairie Point sw 1"], ppsw2: [770, 680, 220, "Prairie Point sw 2"]
 };
 const LK = function (a, b) { return LINKS1.find(function (l) { return (l.a === a && l.b === b) || (l.a === b && l.b === a); }); };
 const ADDR = { core1: "10.20.10.2", core2: "10.20.10.3", satedge: SAT.cust, fwsat: LK("fwsat", "b1core1").ia, b1core1: MGMT1.b1core1, b1core2: MGMT1.b1core2, b1dist: MGMT1.b1dist,
@@ -77,7 +78,7 @@ function clip(b, from, to) {
   return [cx + dx * t, cy + dy * t];
 }
 function diagram(sim) {
-  const W = 1000, H = 760, mid = function (id) { const b = BOX[id]; return [b[0] + b[2] / 2, b[1] + 32]; };
+  const W = 1000, H = 880, mid = function (id) { const b = BOX[id]; return [b[0] + b[2] / 2, b[1] + 32]; };
   const pairs = {};
   sim.net.cables.forEach(function (c) { const a = c.a.dev, b = c.b.dev; if (!BOX[a] || !BOX[b]) return; const k = [a, b].sort().join("|"); (pairs[k] = pairs[k] || []).push(c); });
   let lines = "";
@@ -98,13 +99,37 @@ function diagram(sim) {
   });
   /* the fibre runs' labels, beside their lines, between the two buildings */
   const two = function (x, i, a) { return '<text x="' + x + '" y="240" text-anchor="' + a + '" class="t2">' + UPLINKS[i].length + ' m</text><text x="' + x + '" y="262" text-anchor="' + a + '" class="t2">' + esc(UPLINKS[i].duct.replace(/^the /, "")) + "</text>"; };
+  /* the twelve closets under the distribution switch in two groups, each tenant's half; each group's fibre runs (one per switch) drawn
+     as one line, down the gap between the tenants' switches, with their number beside it, from the network's own cables */
+  [["harrowgate", 130, 490, 470, "Harrowgate's closets", "IDF-01 to IDF-06", 462, "end"], ["prairiepoint", 520, 510, 530, "Prairie Point's closets", "IDF-07 to IDF-12", 538, "start"]].forEach(function (q) {
+    const k = sim.net.cables.filter(function (c) { return c.b.dev === "b1dist" && sim.d[c.a.dev].closet && sim.d[c.a.dev].closet.t === q[0]; }).length;
+    g += '<line class="fib" x1="' + q[2] + '" y1="624" x2="' + q[3] + '" y2="800"/><text x="' + q[6] + '" y="778" text-anchor="' + q[7] + '" class="t2">' + k + " runs</text>" +
+      '<a href="#closets-' + q[0] + '" class="dev" aria-label="' + esc(q[4] + ", " + q[5] + ", " + k + " switches: go to the list") + '"><rect x="' + q[1] + '" y="800" width="350" height="64" rx="6"/><text x="' + (q[1] + 12) + '" y="826" class="t1">' + esc(q[4]) + '</text><text x="' + (q[1] + 12) + '" y="850" class="t2">' + esc(q[5] + " \u00b7 " + k + " switches") + "</text></a>";
+  });
   g += two(196, 0, "start") + two(804, 1, "end") +
     '<text x="500" y="456" text-anchor="middle" class="t2 po">Port-channel 1</text><text x="500" y="500" text-anchor="middle" class="t2 po">(LACP)</text>';
-  return '<figure class="netfig"><div class="netwrap" tabindex="0" role="region" aria-label="Building 1&rsquo;s network diagram: on a narrow screen it scrolls sideways"><svg class="net" viewBox="0 0 ' + W + " " + H + '" role="group" aria-labelledby="net1-t"><title id="net1-t">Building 1&rsquo;s logical diagram: Building 2&rsquo;s two core switches at the top, the satellite line down the middle, Building 1&rsquo;s cores, its distribution switch and both tenants&rsquo; firewalls and switches</title>' +
+  return '<figure class="netfig"><div class="netwrap" tabindex="0" role="region" aria-label="Building 1&rsquo;s network diagram: on a narrow screen it scrolls sideways"><svg class="net" viewBox="0 0 ' + W + " " + H + '" role="group" aria-labelledby="net1-t"><title id="net1-t">Building 1&rsquo;s logical diagram: Building 2&rsquo;s two core switches at the top, the satellite line down the middle, Building 1&rsquo;s cores, its distribution switch, both tenants&rsquo; firewalls and switches, and the twelve closets in two groups</title>' +
     lines + g + "</svg></div>" +
-    '<figcaption><b>How to read it:</b> each box is a device: open one for its page and its own command line. <span class="key cu">Solid blue lines</span> are copper (the roof&rsquo;s cable to the satellite router is coax); <span class="key fib">dashed yellow lines</span> are fibre: multimode in the MDF, single-mode to Building 2. Firewalls have a purple edge. The two boxes at the top are Building 2&rsquo;s cores, where the fibre runs end.</figcaption></figure>';
+    '<figcaption><b>How to read it:</b> each box is a device: open one for its page and its own command line. <span class="key cu">Solid blue lines</span> are copper (the roof&rsquo;s cable to the satellite router is coax); <span class="key fib">dashed yellow lines</span> are fibre: multimode in the MDF, single-mode to Building 2. Firewalls have a purple edge. The two boxes at the top are Building 2&rsquo;s cores, where the fibre runs end; the two at the bottom are the twelve closets (IDFs), each closet switch on its own fibre run: the closets&rsquo; tables list every one. Every cable in the MDF is in the cable table.</figcaption></figure>';
 }
 
+/* the twelve closets, a table for each tenant's half: what each serves and what's plugged in */
+function closetTables(sim) {
+  const sum = closets1(), cnt = function (c, f) { return [].concat.apply([], c.switches.map(function (x) { return Object.keys(x.ports).map(function (k) { return x.ports[k]; }); })).filter(f).length; };
+  const half = function (t) {
+    const T = TENANTS1[t], rows = idfs1().filter(function (c) { return c.t === t; }).map(function (c) {
+      const old = c.switches.filter(function (x) { return x.model === "MSW-1100"; }).length, nn = String(c.n).padStart(2, "0");
+      return ['<a href="#/building/1/idf/' + nn + '">' + esc(c.name) + "</a>", esc(c.serves), c.switches.length + (old ? " " + pill("bad", old + " out of support") : ""),
+        n(cnt(c, function (p) { return p.kind === "pc" || p.kind === "mes"; })), n(cnt(c, function (p) { return !!p.phone; })), n(cnt(c, function (p) { return /dome|ptz|bullet|turret/.test(p.kind); })), n(cnt(c, function (p) { return p.kind === "ap"; }))];
+    });
+    return '<div id="closets-' + t + '">' + table(OWN[t] + "'s closets", [{ t: "Closet" }, { t: "Serves" }, { t: "Switches" }, { t: "Desks", num: true }, { t: "Desk phones", num: true }, { t: "Cameras", num: true }, { t: "Access points", num: true }], rows) + "</div>";
+  };
+  return '<p class="prose1">Twelve closets (IDFs) serve the building: IDF-01 to IDF-06 in Harrowgate&rsquo;s half, IDF-07 to IDF-12 in Prairie Point&rsquo;s. Their ' + sum.switches.length + " switches are Kedalion&rsquo;s, each on its own fibre run to the distribution switch (Te0/1 to " + sum.switches.length + "), " +
+    "and carry both Kedalion&rsquo;s networks (management, cameras, doors, phones) and the tenant&rsquo;s (its desks, its own gear). A tenant&rsquo;s VLANs go on from the distribution switch to its own two switches, behind its firewall; Kedalion&rsquo;s to the cores.</p>" +
+    half("harrowgate") + half("prairiepoint") +
+    '<p class="prose1">In all: ' + n(sum.pcs) + " tenant desks wired, " + sum.itDesks + " Kedalion IT desks, " + sum.phones + " desk phones, " + sum.aps + " access points, " + sum.doors + " doors, " + sum.printers + " printers and " + sum.cameras + " cameras on six recorders. " +
+    "Switch 1 in IDF-01 to IDF-06, the last six MSW-1100s here, are out of support: no power over their ports, no port security, BPDU guard or DHCP snooping. The other 28 are MSW-2900Ps, with all three on every port in use. The access points tunnel to the wireless controller (AC-5200, KD-B1-WLC) on the distribution switch&rsquo;s Gi0/1, so the wireless networks never cross a closet&rsquo;s trunk.</p>";
+}
 /* a tenant's firewall rules, as it holds them */
 function rules(sim, fw) {
   const V = viewSession(sim, fw), acl = V.run("show running-config access-list").out.concat(V.run("show running-config access-group").out).filter(function (l) { return l.trim(); });
@@ -139,7 +164,7 @@ export function render(sim) {
   const devs = table("The devices in Building 1's MDF and on its roof", [{ t: "Device" }, { t: "Model" }, { t: "Name" }, { t: "What it does" }],
     B1_IDS.map(function (id) { const x = sim.d[id]; return ['<a href="#/device/' + id + '">' + esc(x.label) + "</a>", esc(x.model || x.sub || ""), x.sw ? '<span class="mono">' + esc(hostOf(id)) + "</span>" : "&mdash;", esc(ROLE1[id] || "")]; }));
   const portName = function (p) { return /^\d+$/.test(p) ? "Gi0/" + p : /^SFP(\d)$/.test(p) ? "Gi0/" + (24 + +p.slice(3)) + " (fibre)" : p; };
-  const mine = function (c) { return B1_IDS.indexOf(c.a.dev) >= 0 || B1_IDS.indexOf(c.b.dev) >= 0; };
+  const mine = function (c) { return (B1_IDS.indexOf(c.a.dev) >= 0 || B1_IDS.indexOf(c.b.dev) >= 0) && !sim.d[c.a.dev].closet && !sim.d[c.b.dev].closet; };   /* the closets' runs are on their own pages */
   const what = function (c) { return c.kind === "fibre" ? (c.fiber === "SMF" ? "Single-mode fibre (OS2), " + c.length + " m, " + c.duct : "Multimode fibre (OM3)") : c.kind === "coax" ? "Coax, " + c.length + " m, down the riser" : "Copper (Cat 6)"; };
   const cables = table("Every cable in Building 1's MDF, its roof and to Building 2", [{ t: "From" }, { t: "Port" }, { t: "To" }, { t: "Port" }, { t: "Cable" }],
     sim.net.cables.filter(mine).map(function (c) { return ['<a href="#/device/' + c.a.dev + '">' + esc(hostOf(c.a.dev)) + "</a>", '<span class="mono">' + esc(portName(c.a.port)) + "</span>", '<a href="#/device/' + c.b.dev + '">' + esc(hostOf(c.b.dev)) + "</a>", '<span class="mono">' + esc(portName(c.b.port)) + "</span>", esc(what(c))]; }));
@@ -162,6 +187,5 @@ export function render(sim) {
     section("links", "Routed links", "", routed, ["routing", "ipv4"]) +
     section("devices", "Devices", "", devs, ["docs", "appliances"]) +
     section("cables", "Cables", "The cable map: both ends of every run.", cables, ["docs", "media"]) +
-    section("closets", "The closets", "", '<p class="prose1">Twelve closets (IDFs) serve the building: IDF-01 to IDF-06 in Harrowgate&rsquo;s half, IDF-07 to IDF-12 in Prairie Point&rsquo;s. This part of the lab covers the MDF: the closets&rsquo; pages aren&rsquo;t open yet. ' +
-      "The distribution switch&rsquo;s slots " + Object.keys(DIST1).map(function (d) { return DIST1[d]; }).sort().join(", ") + " are in use now; every other slot is parked and shut, kept for the closets&rsquo; runs.</p>", ["topo"]);
+    section("closets", "The closets", "", closetTables(sim), ["topo", "switching", "life", "segment"]);
 }

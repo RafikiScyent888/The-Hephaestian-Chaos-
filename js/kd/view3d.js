@@ -37,6 +37,14 @@ export function lineModel(line) { return KD.lineKit({ line: line, plc: { lit: tr
 /* a desk phone, its screen the phone's own (o: ext, name, ip, lan, pc); the phone system and the wireless controller in the MDF's rack */
 export function phoneModel(o) { return KD.deskPhone(o); }
 export function mdfPairModel(o) { return KD.voiceWireless(o); }
+/* Building 1's flight operations (slice 4), from the owner's photographs: a ground control station (GCS-910), its screen naming the roof
+   antenna its RF port is cabled to; the roof's two drone link antennas (Harrowgate's), their leads down to the stations */
+export function flightModel(kind, o) {
+  if (kind === "gcs") return KB1.groundControlStation(o || {});
+  if (kind === "dla480") return KB1.droneLinkAntenna({ model: "DLA-480" });
+  if (kind === "dla250") return KB1.droneLinkAntenna({});
+  return null;
+}
 /* The Hephaestian Chaos: a closet's cameras, its video recorder, its door controller and badge reader (kd-security.js; the ceiling
    dome is E4's, its cable's flag the camera's own name) */
 export function securityModel(kind, o) {

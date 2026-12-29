@@ -22,7 +22,11 @@ the site never shows them.
 - **Building 1** (`#/building/1`). Its MDF: Harrowgate Aerial Systems and Prairie Point Systems, each behind its own firewall, 45
   VLANs, two single-mode fibre runs to Building 2, and Corvus Orbital's satellite line as the backup way out (a 3D antenna and router).
   Each tenant's firewall can trace a packet, so a student sees its own data-centre network allowed and another tenant's dropped.
-- **The closets** (`#/idf/01` to `#/idf/12`). Each IDF's switches, its fibre runs back to the MDF, and every port in use: desks,
+- **Building 1's closets** (`#/building/1/idf/01` to `12`). The same as Building 2's (switches, fibre runs, every port in use, the
+  cameras, recorders and doors in 3D), with whose network each VLAN on a closet's trunk is, and each closet's own gear: the drone
+  ground control stations and the roof's drone link antennas in 3D (IDF-03), Prairie Point's production line (IDF-08), the test bays
+  reached only by the imaging servers (IDF-09).
+- **Building 2's closets** (`#/idf/01` to `#/idf/12`). Each IDF's switches, its fibre runs back to the MDF, and every port in use: desks,
   phones, cameras, access points, printers, door controllers, and on the floor the line controllers and operator panels (a 3D
   controller and panel on each production closet's page, a 3D desk phone on the office closets with desk phones). Each closet's
   cameras, recorder and doors in 3D too, one at a time: the cameras, the video recorder, the door controller and its badge reader.
@@ -31,7 +35,7 @@ the site never shows them.
 - **The vulnerability register** (`#/vulns`). 3,047 findings since the first full scan, each with a CVSS 3.1 vector and its score
   worked out by the specification's formula. It can be filtered by status, severity, building, kind of asset or words.
 
-Building 1's closets, and Buildings 3 and 4, come in later slices.
+Buildings 3 and 4 come in later slices.
 
 ## Running it
 

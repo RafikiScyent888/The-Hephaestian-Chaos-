@@ -2,6 +2,7 @@
 import { register, summary, KINDS, SLA_DAYS, TODAY, FIRST_SCAN, METRIC_NAMES, cvss31, isOpen, TOTAL } from "../kd/vulns.js";
 import { esc, n, pill, sev, who, whoRole, section, head, table, kpi } from "./ui.js";
 import { whereIs } from "../kd/b2idf.js";
+import { whereIs1 } from "../kd/b1idf.js";
 
 const STATUS_PILL = { Open: "bad", "In remediation": "warn", "Risk accepted": "info", Closed: "ok" };
 export function statusPill(f) { return pill(STATUS_PILL[f.status], f.status) + (f.overdue ? " " + pill("bad", "Past its fix-by date") : ""); }
@@ -82,7 +83,7 @@ export function renderOne(id) {
   const K = KINDS[f.kind], c = cvss31(K.vector), m = c.metrics;
   const rows = Object.keys(METRIC_NAMES).map(function (k) { return [esc(METRIC_NAMES[k][0]), '<span class="mono">' + k + ":" + m[k] + "</span> " + esc(METRIC_NAMES[k][1][m[k]]), esc(MEANS[k][m[k]])]; });
   const vec = table("The base metrics", [{ t: "Metric" }, { t: "Value" }, { t: "What it means here" }], rows, { rowHead: true });
-  const w = f.building === 2 ? whereIs(f.asset) : null;   /* in Building 2's closets: the switch, or the switch and port it's on */
+  const w = f.building === 2 ? whereIs(f.asset) : f.building === 1 ? whereIs1(f.asset) : null;   /* in a closet (Building 2's; Building 1's since slice 4): the switch, or the switch and port it's on */
   const at = !w ? "" : w.port ? '<dt>Plugged into</dt><dd class="lk"><span>Port <span class="mono">' + esc(w.port) + '</span> of</span> <a href="#/device/' + w.sw.id + '">' + esc(w.sw.closet.name + " switch " + w.sw.s) + "</a>" + (w.p.name !== f.asset ? " <span>(wired to door controller " + esc(w.p.name) + ")</span>" : "") + "</dd>"
     : f.cls === "MSW-1100" && w.sw.model !== "MSW-1100" ? '<dt>There now</dt><dd class="lk"><span>Replaced by an ' + esc(w.sw.model) + ':</span> <a href="#/device/' + w.sw.id + '">' + esc(w.sw.closet.name + " switch " + w.sw.s) + "</a></dd>"
     : '<dt>Its page</dt><dd class="lk"><a href="#/device/' + w.sw.id + '">' + esc(w.sw.closet.name + " switch " + w.sw.s) + "</a> <span>with its own command line</span></dd>";
