@@ -20,6 +20,7 @@ const CRUMB = '<a href="#/">The CIO&rsquo;s chair</a> &middot; <a href="#/buildi
 const ctl = function (label) { return '<div class="m3d-ctl" role="group" aria-label="' + label + '"><button type="button" data-v="front">Front</button><button type="button" data-v="back">Back</button><button type="button" data-v="ports">Close up</button>' +
   '<button type="button" data-t="-30">Turn left</button><button type="button" data-t="30">Turn right</button><button type="button" data-z="0.8">Closer</button><button type="button" data-z="1.25">Further</button></div>'; };
 /* the first port, switch by switch, with a device of this kind */
+const allOf = function (sws, kind) { const out = []; sws.forEach(function (x) { Object.keys(x.ports).sort(portOrder).forEach(function (k) { if (x.ports[k].kind === kind) out.push({ x: x, pn: k, p: x.ports[k] }); }); }); return out; };
 const firstOf = function (sws, kind) { for (const x of sws) { const pn = Object.keys(x.ports).sort(portOrder).find(function (k) { return x.ports[k].kind === kind; }); if (pn) return { x: x, pn: pn, p: x.ports[pn] }; } return null; };
 const onPort = function (g) { return 'port <span class="mono">' + esc(g.pn) + "</span> of switch " + g.x.s; };
 
@@ -54,7 +55,7 @@ function flightWords(k, c) {
     list: [["ANT 1", "a coax lead down the riser to <span class=\"mono\">" + esc(a.p.name) + "</span>"], ["ANT 2", "its second lead, the same way (two antennas in the one housing, for diversity)"]] };
 }
 function flight(c) {
-  const all = portsOf(c.switches), gcs = all.filter(function (p) { return /^gcs/.test(p.kind); }), range = all.filter(function (p) { return p.vlan === 54; }), w0 = flightWords("gcs", c);
+  const all = portsOf(c.switches), gcs = all.filter(function (p) { return /^gcs/.test(p.kind); }), range = all.filter(function (p) { return p.vlan === 54 && isCam(p); }), w0 = flightWords("gcs", c);
   const li = function (q) { return '<li><span><span class="mono">' + q[0] + "</span>:</span> <span>" + q[1] + "</span></li>"; };
   return section("flight", "Flight operations and the test range", "", '<p class="prose1">Harrowgate&rsquo;s ' + gcs.length + " ground control stations are on VLAN 101 (HAS-FLIGHT-OPS), each with an address of its own: " +
     gcs.map(function (p) { return '<span class="mono">' + esc(p.name) + "</span> (" + esc(GEAR[p.kind].model) + ")"; }).join(", ") + ". The two GCS-910s are cabled to the drone link antennas on the roof; the two GCS-400s are the field stations, taken out to the range with their own antennas, and here only on the network. " +
@@ -76,10 +77,10 @@ function line(c) {
 /* IDF-09: the four test bays and the burn-in room, layer 2 only, reached by the imaging servers alone */
 function bays(c) {
   const all = portsOf(c.switches), img = all.filter(function (p) { return p.kind === "img"; }), srv = all.filter(function (p) { return p.kind === "srv"; }), bmc = all.filter(function (p) { return p.kind === "bmc"; });
-  const g = firstOf(c.switches, "img"), b = firstOf(c.switches, "bmc");
+  const b = firstOf(c.switches, "bmc");
   const rows = BAYV.map(function (v) { const V = VLANS1.find(function (k) { return k.id === v; }); return ['<span class="mono">' + v + "</span>", '<span class="mono">' + esc(V.name) + "</span>", n(srv.filter(function (p) { return p.vlan === v; }).length), "Only the imaging servers, tagged"]; });
   return section("bays", "The test bays and the burn-in room", "", '<p class="prose1">Each test bay, and the burn-in room, is its own network: VLANs ' + BAYV.join(", ") + ", layer 2 only, with no gateway anywhere. A server under test (" + srv.length + " of them, Prairie Point&rsquo;s own AI servers) " +
-    "can reach only the other servers in its bay and the two imaging servers, which have a leg in every bay: each is on a trunk (" + onPort(g) + "), untagged on VLAN 140 (PPS-IMAGING, its own address), tagged into each bay. They hand a server its address in the bay and its operating system over the network (PXE). " +
+    "can reach only the other servers in its bay and the two imaging servers, which have a leg in every bay: each is on a trunk of its own (" + allOf(c.switches, "img").map(onPort).join(" and ") + "), untagged on VLAN 140 (PPS-IMAGING, its own address), tagged into each bay. They hand a server its address in the bay and its operating system over the network (PXE). " +
     "So a server running untested firmware can&rsquo;t reach the rest of the site, or the internet, at all.</p>" +
     table("The bays' networks", [{ t: "VLAN", num: true }, { t: "Name" }, { t: "Servers", num: true }, { t: "Who else is on it" }], rows) +
     '<p class="prose1">Each server&rsquo;s management controller (' + bmc.length + " BMCs, power, console and sensors) is on VLAN 138 (PPS-BMC), which does have a gateway, on Prairie Point&rsquo;s switches: its engineers reach a hung server&rsquo;s console from their desks without touching the bay&rsquo;s network. " +
@@ -122,7 +123,7 @@ export function render(sim, num) {
   }).join("");
   const doors = all.filter(function (p) { return p.kind === "door"; }), desks = count(function (p) { return p.kind === "pc" || p.kind === "mes"; }), phones = count(function (p) { return !!p.phone; });
   const own = c.rec.gcs ? flight(c) : c.rec.line ? line(c) : c.rec.bays ? bays(c) : "";
-  return head(CRUMB + ' &middot; <a href="#/building/1#closets">The closets</a>', c.name, esc(T.name) + "&rsquo;s half: " + esc(c.serves) + ".") +
+  return head(CRUMB + ' &middot; <a href="#/building/1#closets">The closets</a>', c.name, esc(OWNER[c.t]) + "&rsquo;s half: " + esc(c.serves) + ".") +
     '<div class="readonly"><p><b>Read-only.</b> Every port as the switches report it. Open a switch for its own command line.</p></div>' +
     '<div class="kpis">' + kpi("Switches", String(sws.length), old.length ? old.length + " out of support" : "all MSW-2900P") + kpi("Ports in use", n(all.length), "of " + n(48 * sws.length)) +
       kpi("Desks", n(desks), phones ? n(phones) + " with a desk phone" : "softphones, no desk phones") + kpi("Cameras", String(cams), "power from the switch") + kpi("Power in use", used.toFixed(0) + " W", "of " + budget.toFixed(0) + " W the switches can give") + "</div>" +
