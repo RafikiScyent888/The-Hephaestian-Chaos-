@@ -116,10 +116,24 @@ switch's own serial number, and a firewall rule's `log` kept as typed.
 
 - `js/kd/view3d.js` draws E4's models (`assets/models/`) with three.js (`assets/three`, MIT).
   - The layer 3 switch has its SFP+ cords in aqua. Also drawn: the firewall, the business router and the rack server.
-  - A lit port has a live link.
-- Photographs still needed: the MDF racks and IDF cabinets, the UPS and PDUs, and the console server (slice 1); an old 10/100 access
-  switch, a 48-port PoE access switch, a mostly-fibre switch, a PLC and an HMI (slice 2). E4's models stand in until then: the
-  MSW-4800F, MSW-2900P and MSW-1100 pages show the MSW-3900X with every light dark, and say it is a stand-in.
+  - A lit port has a live link: a cable up, or a device plugged in (`attached`). The viewer's `ports()` and `lit()` give the checks
+    every port the model has and the ones lit.
+- `assets/models/kd-gear.js`: Kedalion's own gear, from the owner's photographs of 29 December 2026 (kept in the private repo's
+  `hephaestian-chaos/photos/`), built with E4's parts. Where a photograph and the lab differ, the lab wins (as E4's models did):
+  - MSW-1100 (`oldAccessSwitch`): the photo's beige chassis, its four lights, the DB9 console, the jacks in blocks of eight. The photo
+    has 24 ports and a second console port; the lab's has 48 (Fa0/1 to 48) and two SFP slots (Gi0/1, Gi0/2) where that port was.
+  - MSW-2900P (`poeSwitch`): as photographed (48 ports in four blocks of twelve, four SFP+ slots, USB and RJ45 console), the print
+    the lab's (the photo's is garbled).
+  - MSW-4800F (`fibreSwitch`): the photo's charcoal chassis, lights, MGMT and console. The photo has 24 SFP+ cages and 4 QSFP28; the
+    lab's has 48 SFP+ (Te0/1 to 48) and 4 copper ports (Gi0/1 to 4) in the photo's printed box.
+  - CTL-420 (`lineController`): the photo's CPU module on its DIN rail (mode switch, lights, Ethernet, USB-C under its flap) and its
+    three input and output modules. The photo says CPU-200 and PROFINET; this says CTL-420 and Modbus TCP, the protocol the production
+    firewall lets the MES server use.
+  - HMI-700 (`operatorPanel`): the photo's housing, clips and controls. The photo's screen shows tanks and a mixer; this one shows
+    Rivermark's line building telecommunications boards, station by station, at the lab's "now".
+  - Brand names and logos are left off; serial numbers and MAC addresses are covered. A production closet's page shows a controller
+    and a panel side by side (`lineKit`).
+- Photographs still needed: the MDF racks and IDF cabinets, the UPS and PDUs, and the console server (slice 1).
 
 ## The engine (`js/net/`)
 
@@ -158,8 +172,11 @@ shown to fail on a planted fault first.
   - Tab to a device in the diagram, Enter opens it, its heading is focused;
   - Easier reading kept across panes and reloads.
   - the closets: the diagram's two closet boxes, the closets' table, a closet's switches and ports, a closet switch's command line,
-    power and stand-in model, an MSW-1100 refusing `show power inline`, a finding linked to its switch.
-  - 15 plants, each changing one served file; also, on every pane and the not-found ones, no link in running text set against
+    power, an MSW-1100 refusing `show power inline`, a finding linked to its switch;
+  - the models: the MSW-2900P, MSW-1100 and MSW-4800F each have their own ports, and the ports lit are exactly the live ones (cables up
+    and devices plugged in); a production closet's controller and panel draw, their Ethernet ports lit, the line's gear listed by port.
+  - 18 plants, each changing one served file (four for the models: plugged-in ports unlit, a model missing, a port lit off by one, a
+    production closet's model gone); also, on every pane and the not-found ones, no link in running text set against
     punctuation.
 - The program's page checkers, the same as the sim repos'. They were changed here to keep a pane's `#` in the address (the sim repos
   encode it):

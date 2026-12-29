@@ -1,18 +1,20 @@
 /* the device's 3D model, from E4's rack gear (matched to the owner's photographs of 7 December 2026): the MSW-3900X, the FW-2110 and the
-   BR-4200, each port's light lit where the network has a link. A plain renderer with antialiasing (no post-processing), turned by drag,
+   BR-4200; and Kedalion's own gear (kd-gear.js, from the owner's photographs of 29 December 2026): the MSW-1100, MSW-2900P and
+   MSW-4800F, the line's CTL-420 and HMI-700. Each port's light lit where the network has a link. A plain renderer with antialiasing (no post-processing), turned by drag,
    by the arrow keys or by the buttons under it */
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import * as RACK from "../../assets/models/rack-gear.js";
 import * as BIZ from "../../assets/models/business-gear.js";
+import * as KD from "../../assets/models/kd-gear.js";
 
 const reduced = function () { return window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches; };
 /* the model for a device, its ports plugged and lit from the network's links */
 export function modelFor(x, up) {
-  if (x.kind === "mswitch" && x.sw.layout) {   /* no photographs of this model yet: the MSW-3900X stands in, every light dark (the page says so) */
-    const none = Array.from({ length: 24 }, function () { return false; });
-    return RACK.l3Switch({ plugged: none, lights: none, sfp: [null, null, null, null], sfpLights: [false, false, false, false] });
+  if (x.kind === "mswitch" && x.sw.layout) {   /* The Hephaestian Chaos: Kedalion's switches, by model; up holds every port with a link */
+    const make = { "MSW-1100": KD.oldAccessSwitch, "MSW-2900P": KD.poeSwitch, "MSW-4800F": KD.fibreSwitch }[x.model || x.sub];
+    if (make) return make({ live: up, sfp: x.sfp || {} });
   }
   if (x.kind === "mswitch") {
     const plugged = Array.from({ length: 24 }, function (_, i) { return up.has(String(i + 1)); });
@@ -25,8 +27,10 @@ export function modelFor(x, up) {
   return null;
 }
 export function has3d(x) { return x.kind === "mswitch" || x.kind === "brouter" || x.kind === "server"; }
+/* a production line's controller and operator panel, side by side (the closet's page) */
+export function lineModel(line) { return KD.lineKit({ line: line, plc: { lit: true }, hmi: { lit: true } }); }
 
-export function mount(holder, x, up) {
+export function mount(holder, x, up, made) {
   const canvas = document.createElement("canvas"); canvas.className = "m3d"; canvas.tabIndex = 0;
   canvas.setAttribute("role", "img"); canvas.setAttribute("aria-label", "3D model of " + x.label + " (" + (x.model || x.sub) + "). Drag, or use the arrow keys, to turn it; the list beside it says what it shows.");
   holder.appendChild(canvas);
@@ -38,7 +42,7 @@ export function mount(holder, x, up) {
   const pm = new THREE.PMREMGenerator(renderer); scene.environment = pm.fromScene(new RoomEnvironment(), 0.04).texture;
   const key = new THREE.DirectionalLight(0xfff3e4, 2.2); key.position.set(300, 500, 600); scene.add(key);
   const fill = new THREE.DirectionalLight(0xe6eeff, 0.6); fill.position.set(-400, 200, -500); scene.add(fill);
-  const model = modelFor(x, up); scene.add(model);
+  const model = made || modelFor(x, up); scene.add(model);
   const body = model.children[0] || model, box = new THREE.Box3().setFromObject(body), c = box.getCenter(new THREE.Vector3()), r = box.getSize(new THREE.Vector3()).length() / 2;
   const camera = new THREE.PerspectiveCamera(32, 16 / 9, r / 50, r * 40);
   const controls = new OrbitControls(camera, canvas); controls.enableDamping = !reduced(); controls.listenToKeyEvents(canvas); controls.target.copy(c);
@@ -54,6 +58,9 @@ export function mount(holder, x, up) {
     look: look,
     turn: function (deg) { const off = camera.position.clone().sub(controls.target); off.applyAxisAngle(new THREE.Vector3(0, 1, 0), deg * Math.PI / 180); camera.position.copy(controls.target).add(off); controls.update(); dirty = true; },
     zoom: function (f) { const off = camera.position.clone().sub(controls.target).multiplyScalar(f); camera.position.copy(controls.target).add(off); controls.update(); dirty = true; },
-    frames: function () { return renderer.info.render.frame; }
+    frames: function () { return renderer.info.render.frame; },
+    /* for the checks: every port the model has, and the ones with a light lit */
+    ports: function () { const s = []; model.traverse(function (o) { if (/^port:/.test(o.name)) s.push(o.name.slice(5)); }); return s; },
+    lit: function () { const s = []; model.traverse(function (o) { if (!/^port:/.test(o.name)) return; let on = false; o.traverse(function (k) { if (k.userData && k.userData.kind === "led" && k.userData.on) on = true; }); if (on) s.push(o.name.slice(5)); }); return s; }
   };
 }

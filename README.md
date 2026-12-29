@@ -17,10 +17,10 @@ the site never shows them.
   from the providers down to the core switches, the twelve closets (IDFs) and the production floor. Each device opens its own page, with:
   - a read-only command line on the device itself;
   - its running configuration;
-  - a 3D model, from photographs of the real kind of equipment (the closets' switches show a stand-in, said to be one, until
-    photographs of their models come).
+  - a 3D model, from photographs of the real kind of equipment, every port with a live link lit.
 - **The closets** (`#/idf/01` to `#/idf/12`). Each IDF's switches, its fibre runs back to the MDF, and every port in use: desks,
-  phones, cameras, access points, printers, door controllers, and on the floor the line controllers and operator panels.
+  phones, cameras, access points, printers, door controllers, and on the floor the line controllers and operator panels (a 3D
+  controller and panel on each production closet's page).
 - **Security operations** (`#/soc`). The SOC's queues, its sources and some of its incidents. Building 4's cleared SOC is shown
   locked.
 - **The vulnerability register** (`#/vulns`). 3,047 findings since the first full scan, each with a CVSS 3.1 vector and its score

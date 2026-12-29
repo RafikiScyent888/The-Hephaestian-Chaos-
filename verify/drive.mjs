@@ -18,7 +18,7 @@ const PLANTS = {
   "linux-readonly-off": ["js/kd/b2net.js", "if (LX_CHANGES.test(line)) return { out: READ_ONLY_LX.slice(), prompt: prompt() };", "if (false) return 0;"],
   "filters-ignored": ["js/panes/vulns.js", 'f.addEventListener("change", function () { go(read()); });', ""],
   "diagram-not-links": ["js/panes/b2.js", "g += '<a href=\"#/device/' + id + '\" class=\"dev", "g += '<a data-href=\"#/device/' + id + '\" class=\"dev"],
-  "no-3d": ["js/kd/view3d.js", "export function mount(holder, x, up) {", "export function mount(holder, x, up) { return null;"],
+  "no-3d": ["js/kd/view3d.js", "export function mount(holder, x, up, made) {", "export function mount(holder, x, up, made) { return null;"],
   "heading-not-focused": ["js/app.js", 'if (t && lastKey !== null) t.focus({ preventScroll: true });', 'if (false) 0;'],
   "history-keys-off": ["js/panes/device.js", 'if (e.key === "ArrowUp" && hp > 0)', 'if (false)'],
   "suggestions-dead": ["js/panes/device.js", 'b.addEventListener("click", function () { run(b.dataset.cmd);', 'b.addEventListener("dblclick", function () { run(b.dataset.cmd);'],
@@ -28,7 +28,11 @@ const PLANTS = {
   "closet-boxes-dead": ["js/panes/b2.js", "'<a href=\"' + q[3] + '\" class=\"dev\"", "'<a data-href=\"' + q[3] + '\" class=\"dev\""],
   "idf-route-missing": ["js/app.js", 'else if (p[0] === "idf" && p[1])', "else if (false)"],
   "plugged-table-gone": ["js/panes/device.js", "const plugged = rec ? section(", "const plugged = false ? section("],
-  "stand-in-unsaid": ["js/panes/device.js", "const stand = x.sw && x.sw.layout ?", "const stand = false ?"],
+  /* the models from the owner's photographs of 29 December 2026 */
+  "attached-unlit": ["js/panes/device.js", "const live = new Set(Array.from(up).concat(Object.keys(x.attached || {})));", "const live = new Set(up);"],
+  "kd-model-missing": ["js/kd/view3d.js", "if (make) return make(", "if (false) return make("],
+  "wrong-port-lit": ["assets/models/kd-gear.js", 'const name = "Gi0/" + pp[0], lit = has(live, name)', 'const name = "Gi0/" + pp[0], lit = has(live, "Gi0/" + (pp[0] + 1))'],
+  "line-model-gone": ["js/app.js", "IDF.mount(app, sim(), p[1]);", ""],
   "asset-unlinked": ["js/panes/vulns.js", "const w = f.building === 2 ? whereIs(f.asset) : null;", "const w = null;"]
 };
 const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".mjs": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".png": "image/png", ".woff2": "font/woff2", ".json": "application/json", ".ico": "image/x-icon" };
@@ -55,6 +59,18 @@ async function drive(plantName) {
   const go = async function (h) { await p.goto(base + "hq.html" + h, { waitUntil: "load" }); await p.waitForTimeout(250); };
   const termText = function () { return p.$eval("#term", function (t) { return t.textContent; }); };
   const typeCmd = async function (c) { await p.fill("#term-line", c); await p.press("#term-line", "Enter"); await p.waitForTimeout(60); };
+  /* a laid-out switch's model: it has the switch's own ports (fam1 to famN and the extra ones), and its lit ports are exactly the ones
+     with a live link: the cables up given, and every port the page lists under What's plugged in */
+  const modelLit = async function (name, fam, n, extra, cablesUp) {
+    await p.waitForFunction(function () { return window.__m3d && window.__m3d.frames() > 0; }, null, { timeout: 15000 }).catch(function () {});
+    const m = await p.evaluate(function () { return window.__m3d && window.__m3d.lit ? { ports: window.__m3d.ports(), lit: window.__m3d.lit(), frames: window.__m3d.frames() } : null; });
+    if (!m || !(m.frames > 0)) { ok(false, name + ": the model never drew"); return; }
+    const want = Array.from({ length: n }, function (_, i) { return fam + (i + 1); }).concat(extra), missing = want.filter(function (q) { return m.ports.indexOf(q) < 0; });
+    ok(!missing.length, name + ": the model lacks the switch's ports " + missing.slice(0, 6).join(", "));
+    const plugged = await p.$$eval("#plugged tbody tr", function (rs) { return rs.map(function (r) { return r.cells[0].textContent.trim(); }); }).catch(function () { return []; });
+    const exp = Array.from(new Set(cablesUp.concat(plugged))).sort().join(","), got = m.lit.slice().sort().join(",");
+    ok(exp === got, name + ": the model's lit ports aren't its live ones (lit " + m.lit.length + ", live " + exp.split(",").length + ")");
+  };
   try {
     /* every pane loads, with its heading, title, one footer, no errors */
     const PANES = [["#/", "The CIO’s chair"], ["#/building/2", "Building 2"], ["#/device/core1", "Core switch 1"], ["#/device/dcinfra", "Infrastructure server"], ["#/device/fwedge", "Edge firewall"],
@@ -141,7 +157,8 @@ async function drive(plantName) {
     }
 
     /* the closets (slice 2): the diagram's two boxes go to their lists; the closets' table opens a closet; a closet's switches and their
-       ports; a closet switch's own command line, its stand-in model said to be one, and what's plugged in; a finding linked to its switch */
+       ports; a closet switch's own command line, what's plugged in, and its model with every live port lit and no other (a cable up, or a
+       device plugged in); a production closet's controller and panel; a finding linked to its switch */
     await go("#/building/2");
     const box = await p.$('svg.net a[href="#closets"]'); ok(!!box, "diagram: no box for the offices' closets that goes to the list");
     if (box) { await box.click(); await p.waitForTimeout(250); ok(await p.evaluate(function () { const h = document.querySelector("#closets h2"); return document.activeElement === h && h.getBoundingClientRect().top < 200; }), "diagram: the offices' closets box didn't go to the closets' list"); }
@@ -161,11 +178,20 @@ async function drive(plantName) {
     await typeCmd("show power inline"); ok(/740\.0\s+210\.0\s+530\.0/.test(await termText()), "i07s2: show power inline didn't answer with its budget");
     await typeCmd("configure terminal"); ok(/Read-only session/.test(await termText()), "i07s2: configure terminal wasn't refused");
     ok(await p.$$eval("#plugged tbody tr", function (rs) { return rs.length; }) === 30, "i07s2: What's plugged in doesn't list its 30 ports");
-    ok(/A stand-in: E4.s MSW-3900X/.test(await p.textContent("#physical")) && /MSW-2900P come/.test(await p.textContent("#physical")), "i07s2: the 3D model isn't said to be a stand-in");
-    await p.waitForFunction(function () { return window.__m3d && window.__m3d.frames() > 0; }, null, { timeout: 15000 }).catch(function () {});
-    ok(await p.evaluate(function () { return window.__m3d ? window.__m3d.frames() : -1; }) > 0, "i07s2: the stand-in model never drew");
+    ok(/from a photograph of the real kind of equipment/.test(await p.textContent("#physical")) && /48 PoE\+ ports and four SFP\+ slots/.test(await p.textContent("#physical")) && !/stand-in/i.test(await p.textContent("#physical")), "i07s2: the Physical section doesn't describe its own model");
+    await modelLit("i07s2", "Gi0/", 48, ["Te0/1", "Te0/2", "Te0/3", "Te0/4"], ["Te0/1"]);
     await go("#/device/i07s1"); await typeCmd("show power inline"); ok(/gives no power over its ports/.test(await termText()), "i07s1: an MSW-1100 answered show power inline");
     await typeCmd("show version"); ok(/Model number: MSW-1100/.test(await termText()), "i07s1: show version isn't an MSW-1100");
+    await modelLit("i07s1", "Fa0/", 48, ["Gi0/1", "Gi0/2"], ["Gi0/1"]);
+    await go("#/device/dist");
+    await modelLit("dist", "Te0/", 48, ["Gi0/1", "Gi0/2", "Gi0/3", "Gi0/4"], Array.from({ length: 41 }, function (_, i) { return "Te0/" + (i + 1); }).concat(["Te0/47", "Te0/48", "Gi0/1", "Gi0/2", "Gi0/3", "Gi0/4"]));
+    await go("#/idf/01");
+    await p.waitForFunction(function () { return window.__m3d && window.__m3d.frames() > 0; }, null, { timeout: 15000 }).catch(function () {});
+    ok(await p.evaluate(function () { return window.__m3d && document.querySelector("#line #m3d canvas") ? window.__m3d.frames() : -1; }) > 0, "IDF-01: the line's controller and panel never drew");
+    const kit = await p.evaluate(function () { return window.__m3d && window.__m3d.lit ? window.__m3d.lit().sort().join(",") : ""; });
+    ok(kit === "ETH,ETH 1", "IDF-01: the controller's and panel's Ethernet ports should be lit (" + kit + ")");
+    const gear = await p.$$eval("#line #m3d-list li", function (ls) { return ls.map(function (l) { return l.textContent; }); });
+    ok(gear.length >= 5 && gear.some(function (t) { return /CTL-420/.test(t); }) && gear.some(function (t) { return /HMI-700/.test(t); }), "IDF-01: the line's controllers and panels aren't listed by port (" + gear.length + ")");
     await go("#/vulns/KD-V-01820"); const lk = await p.$('#fact a[href="#/device/i08s1"]'); ok(!!lk, "KD-V-01820: the finding's switch isn't linked to its page");
     if (lk) { await lk.click(); await p.waitForTimeout(300); ok(/IDF-08 switch 1/.test(await p.textContent("#pane-title")), "KD-V-01820: the link didn't open IDF-08 switch 1"); }
 

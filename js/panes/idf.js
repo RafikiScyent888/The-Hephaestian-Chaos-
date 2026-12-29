@@ -41,6 +41,18 @@ function power(sim, x) {
   const m = /^1\s+([\d.]+)\s+([\d.]+)\s/m.exec(viewSession(sim, x.id).run("show power inline").out.join("\n")); return m ? { all: +m[1], used: +m[2] } : null;
 }
 
+/* the line's controllers and operator panels, switch by switch, port by port */
+const lineGear = function (sws) { const out = []; sws.forEach(function (x) { Object.keys(x.ports).sort(portOrder).forEach(function (pn) { const p = x.ports[pn]; if (p.kind === "plc" || p.kind === "hmi") out.push({ s: x.s, pn: pn, p: p }); }); }); return out; };
+/* the live part: a production closet's 3D controller and panel */
+export function mount(root, sim, num) {
+  const holder = root.querySelector("#m3d"), c = closetOf(num); if (!holder || !c) return;
+  import("../kd/view3d.js").then(function (M) {
+    const v = M.mount(holder, { label: "line " + c.n + "\u2019s controller and operator panel", model: GEAR.plc.model + " and " + GEAR.hmi.model }, new Set(), M.lineModel(c.n)); if (!v) return;
+    root.querySelectorAll(".m3d-ctl button").forEach(function (b) { b.addEventListener("click", function () { if (b.dataset.v) v.look(b.dataset.v); else if (b.dataset.t) v.turn(+b.dataset.t); else v.zoom(+b.dataset.z); }); });
+    window.__m3d = v;
+  }).catch(function (e) { holder.insertAdjacentHTML("beforeend", '<p class="note">The 3D model didn&rsquo;t load (' + esc(e.message) + ").</p>"); });
+}
+
 export function title(num) { const c = closetOf(num); return c ? c.name : "Not found"; }
 export function render(sim, num) {
   const c = closetOf(num);
@@ -67,7 +79,11 @@ export function render(sim, num) {
   const doors = all.filter(function (p) { return p.kind === "door"; });
   const line = c.kind === "production" ? section("line", "The line", "", '<p class="prose1">Line ' + c.n + "&rsquo;s controllers (" + esc(GEAR.plc.model) + "), its operator panels (" + esc(GEAR.hmi.model) + ") and its four Linewright MES terminals are on VLAN 30, the production floor&rsquo;s wired network. " +
     "Its gateway is the production firewall, not the cores: nothing on it reaches the office or the internet except the MES server (HTTPS) and the time server, and the office reaches its controllers only from the MES server, on Modbus (TCP port 502). " +
-    'The floor&rsquo;s scanners and tablets join VLAN 31 over the access points. The production firewall&rsquo;s rules are on Building 2&rsquo;s page.</p><p class="cta"><a href="#/building/2#floor">See the production floor</a></p>', ["segment", "archSec"]) : "";
+    'The floor&rsquo;s scanners and tablets join VLAN 31 over the access points. The production firewall&rsquo;s rules are on Building 2&rsquo;s page.</p><p class="cta"><a href="#/building/2#floor">See the production floor</a></p>' +
+    '<h3 class="h3">A controller and an operator panel</h3><p class="prose1">One of the line&rsquo;s controllers and one of its operator panels, from photographs of the real kind of equipment (the line&rsquo;s are all alike): drag them, or use the arrow keys, to turn them. A lit Ethernet port has a live link.</p>' +
+    '<div class="m3d-wrap" id="m3d" data-line="' + c.n + '"></div><div class="m3d-ctl" role="group" aria-label="Turn the model"><button type="button" data-v="front">Front</button><button type="button" data-v="back">Back</button><button type="button" data-v="ports">Ports, close up</button>' +
+    '<button type="button" data-t="-30">Turn left</button><button type="button" data-t="30">Turn right</button><button type="button" data-z="0.8">Closer</button><button type="button" data-z="1.25">Further</button></div>' +
+    '<ul class="small plain lines" id="m3d-list">' + lineGear(sws).map(function (g) { return "<li><span>" + esc(GEAR[g.p.kind].model) + ' <span class="mono">' + esc(g.p.name) + "</span>:</span> <span>port " + '<span class="mono">' + esc(g.pn) + "</span> of switch " + g.s + "</span></li>"; }).join("") + "</ul>", ["segment", "archSec"]) : "";
   return head('<a href="#/">The CIO&rsquo;s chair</a> &middot; <a href="#/building/2">Building 2</a> &middot; <a href="#/building/2#closets">The closets</a>', c.name, esc(kind) + ": " + esc(c.serves) + ".") +
     '<div class="readonly"><p><b>Read-only.</b> Every port as the switches report it. Open a switch for its own command line.</p></div>' +
     '<div class="kpis">' + kpi("Switches", String(sws.length), old.length ? old.length + " out of support" : "all MSW-2900P") + kpi("Ports in use", n(all.length), "of " + n(48 * sws.length)) +

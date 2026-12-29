@@ -71,7 +71,8 @@ export function render(sim, id) {
     '<button type="button" data-t="-30">Turn left</button><button type="button" data-t="30">Turn right</button><button type="button" data-z="0.8">Closer</button><button type="button" data-z="1.25">Further</button></div>';
   const cfg = x.sw ? '<details class="more" id="cfg"><summary>Its running configuration (<span class="mono">show running-config</span>)</summary><pre class="cfg mono" tabindex="0"></pre></details>' : "";
   const is3d = x.kind === "mswitch" || x.kind === "brouter" || x.kind === "server";
-  const stand = x.sw && x.sw.layout ? "A stand-in: E4&rsquo;s MSW-3900X, from photographs of a 24-port switch, until photographs of the " + esc(mdl) + " come (asked for on 28 December 2026). Its ports aren&rsquo;t this switch&rsquo;s, so none is lit: the list under it names the live ones. Drag it, or use the arrow keys, to turn it." : "";
+  const KIT = { "MSW-1100": "48 ports at 10 or 100 Mb/s and two fibre slots", "MSW-2900P": "48 PoE+ ports and four SFP+ slots", "MSW-4800F": "48 SFP+ slots and four copper ports" };
+  const stand = x.sw && x.sw.layout ? "The model, from a photograph of the real kind of equipment, with this switch&rsquo;s own ports (" + esc(KIT[mdl] || mdl) + "): drag it, or use the arrow keys, to turn it. A lit port has a live link, on a cable or with a device plugged in." : "";
   const rec = c ? closets().switches.find(function (r) { return r.id === id; }) : null;
   const plugged = rec ? section("plugged", "What\u2019s plugged in", "Every port in use, as this switch reports it.", portsTable(sim, rec), ["docs", "install"]) : "";
   return head('<a href="#/">The CIO&rsquo;s chair</a> &middot; <a href="#/building/2">Building 2</a>' + (c ? ' &middot; <a href="#/idf/' + String(c.n).padStart(2, "0") + '">' + esc(c.name) + "</a>" : ""), x.label, (host ? '<span class="mono">' + esc(host) + "</span> &middot; " : "") + esc(x.model || x.sub)) +
@@ -107,12 +108,13 @@ export function mount(root, sim, id) {
   const holder = root.querySelector("#m3d");
   if (holder) {
     const up = new Set(sim.cablesOf(id).filter(function (c) { return sim.cableUp(c); }).map(function (c) { return c.a.dev === id ? c.a.port : c.b.port; }));
+    const live = new Set(Array.from(up).concat(Object.keys(x.attached || {})));   /* the model's lights: a cable up, or a device plugged in */
     const list = root.querySelector("#m3d-list"), names = Array.from(up).sort(function (a, b) { return a.localeCompare(b, "en", { numeric: true }); });
     const att = x.attached ? Object.keys(x.attached).length : 0;
     list.innerHTML = "<li><b>Live links" + (att ? " on cables in the network&rsquo;s map" : "") + ":</b> " + (names.length ? names.map(function (p) { return '<span class="mono">' + esc(/^\d+$/.test(p) ? "Gi0/" + p : /^SFP\d$/.test(p) ? "Gi0/" + (24 + +p.slice(3)) + " (fibre)" : p) + "</span>"; }).join(", ") : "none") + "</li>" +
       (att ? "<li><b>Plus " + att + " ports with a device plugged in</b>" + (x.closet ? ": the table below lists each." : ": the phone system and the wireless controller.") + "</li>" : "");
     import("../kd/view3d.js").then(function (M) {
-      const v = M.mount(holder, x, up); if (!v) return;
+      const v = M.mount(holder, x, live); if (!v) return;
       root.querySelectorAll(".m3d-ctl button").forEach(function (b) { b.addEventListener("click", function () { if (b.dataset.v) v.look(b.dataset.v); else if (b.dataset.t) v.turn(+b.dataset.t); else v.zoom(+b.dataset.z); }); });
       window.__m3d = v;
     }).catch(function (e) { holder.insertAdjacentHTML("beforeend", '<p class="note">The 3D model didn&rsquo;t load (' + esc(e.message) + ").</p>"); });
