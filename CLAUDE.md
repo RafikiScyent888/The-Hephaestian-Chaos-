@@ -366,9 +366,8 @@ Faults found by the checks and fixed before going live:
   own `p.cta`. Building 2's focusable listing of the production firewall's rules had a paragraph flush under it, touched by its ring
   (1.16:1): whatever follows a `pre.cfg` starts 14px below it.
 - slice 3: with Easier reading on, the diagram's labels take its wider letter and word spacing, and the satellite edge router's
-  address ran onto its box's edge (1.10:1, found by the press sweep). Building 1's middle column is 264 wide (was 240), its tenants'
-  switches 220 (the address only), and Building 2's closet boxes 340 (were 330, a pixel short of their padding), centred where they
-  were so no line moves.
+  address ran onto its box's edge (1.10:1, found by the press sweep). Building 1's middle column is 264 wide (was 240), and Building 2's
+  closet boxes 340 (were 330, a pixel short of their padding), centred where they were so no line moves.
 - slice 3, live since slice 2: a door controller's port name ("DOOR B2-DOOR-01 (RDR-01 TO 03)") ran into its status in `show interfaces
   status` ("(RDconnected"), so Building 2's closet pages showed all 14 door controllers "not seen". The closets' unit test had read the
   row with `connected\s+52`, which matches inside the run-together text: it now reads the status in its own column (shown failing on the
