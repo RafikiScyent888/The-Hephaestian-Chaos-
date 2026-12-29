@@ -79,7 +79,9 @@ const CHECKS = {
       names[cls].forEach(function (name) {
         const w = whereIs(name); assert.ok(w && w.port, name + " is plugged in nowhere");
         const st = row(out(sim, w.sw.id, "show interfaces status"), w.port);
-        assert.match(st, new RegExp("connected\\s+" + w.p.vlan + " "), name + " on " + w.sw.id + " " + w.port + ": " + st);
+        /* the status in its own column, after the name cut at 18 and a space, as a switch prints it (a long name once ran into it:
+           "DOOR B2-DOOR-01 (RDconnected", which the closet page read as not seen) */
+        assert.match(st, new RegExp("^\\S+\\s+.{18} connected\\s+" + w.p.vlan + " "), name + " on " + w.sw.id + " " + w.port + ": " + st);
         assert.match(out(sim, w.sw.id, "show interfaces " + w.port.toLowerCase()), new RegExp("Description: .*" + name), name + "'s port names it");
         if (GEAR[w.p.kind].caps) assert.match(row(out(sim, w.sw.id, "show lldp neighbors"), name), new RegExp("^" + name + "\\s+" + w.port.replace("/", "\\/") + " "), name + " over LLDP");
       });

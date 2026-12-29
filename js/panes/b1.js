@@ -59,11 +59,11 @@ export const LINES1 = {
 };
 
 const OWN = { kedalion: "Kedalion", harrowgate: "Harrowgate", prairiepoint: "Prairie Point" };
-const BOX = {   /* the drawing's layout: x, y, width, the name in the box; every box 64 high */
+const BOX = {   /* the drawing's layout: x, y, width, the name in the box; every box 64 high, wide enough for its labels with Easier reading on */
   core1: [40, 10, 280, "B2 core switch 1"], core2: [680, 10, 280, "B2 core switch 2"],
-  satkit: [380, 84, 240, "Satellite kit (roof)"], corvus: [380, 168, 240, "Satellite router"], satedge: [380, 252, 240, "Satellite edge router"], fwsat: [380, 336, 240, "Satellite firewall"],
+  satkit: [368, 84, 264, "Satellite kit (roof)"], corvus: [368, 168, 264, "Satellite router"], satedge: [368, 252, 264, "Satellite edge router"], fwsat: [368, 336, 264, "Satellite firewall"],
   b1core1: [40, 440, 280, "Core switch 1"], b1core2: [680, 440, 280, "Core switch 2"],
-  fwhas: [40, 560, 280, "Harrowgate's firewall"], b1dist: [380, 560, 240, "Distribution switch"], fwpps: [680, 560, 280, "Prairie Point's firewall"],
+  fwhas: [40, 560, 280, "Harrowgate's firewall"], b1dist: [368, 560, 264, "Distribution switch"], fwpps: [680, 560, 280, "Prairie Point's firewall"],
   hasw1: [10, 680, 230, "Harrowgate sw 1"], hasw2: [250, 680, 230, "Harrowgate sw 2"], ppsw1: [520, 680, 230, "Prairie Point sw 1"], ppsw2: [760, 680, 230, "Prairie Point sw 2"]
 };
 const LK = function (a, b) { return LINKS1.find(function (l) { return (l.a === a && l.b === b) || (l.a === b && l.b === a); }); };

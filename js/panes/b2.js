@@ -59,11 +59,11 @@ function diagram(sim) {
   });
   /* the twelve closets under the distribution switch in two groups, the floor's and the offices'; each group's fibre runs (one per
      switch) drawn as one line with their number beside it, from the network's own cables */
-  [["production", 120, 465, "#floor", "The floor\u2019s closets", "IDF-01 to IDF-06"], ["office", 550, 535, "#closets", "The offices\u2019 closets", "IDF-07 to IDF-12"]].forEach(function (q) {
-    const k = sim.net.cables.filter(function (c) { return c.b.dev === "dist" && sim.d[c.a.dev].closet && sim.d[c.a.dev].closet.kind === q[0]; }).length, cx = q[1] + 165;
+  [["production", 115, 465, "#floor", "The floor\u2019s closets", "IDF-01 to IDF-06"], ["office", 545, 535, "#closets", "The offices\u2019 closets", "IDF-07 to IDF-12"]].forEach(function (q) {
+    const k = sim.net.cables.filter(function (c) { return c.b.dev === "dist" && sim.d[c.a.dev].closet && sim.d[c.a.dev].closet.kind === q[0]; }).length, cx = q[1] + 170;
     const lx = q[2] + (cx - q[2]) * 92 / 176 + (q[0] === "production" ? -50 : 50);   /* beside its own line, where it crosses y = 676 */
     g += '<line class="fib" x1="' + q[2] + '" y1="584" x2="' + cx + '" y2="760"/><text x="' + lx + '" y="676" text-anchor="middle" class="t2">' + k + " runs</text>" +
-      '<a href="' + q[3] + '" class="dev" aria-label="' + esc(q[4] + ", " + q[5] + ", " + k + " switches: go to the list") + '"><rect x="' + q[1] + '" y="760" width="330" height="64" rx="6"/><text x="' + (q[1] + 12) + '" y="786" class="t1">' + esc(q[4]) + '</text><text x="' + (q[1] + 12) + '" y="810" class="t2">' + esc(q[5] + " \u00b7 " + k + " switches") + "</text></a>";
+      '<a href="' + q[3] + '" class="dev" aria-label="' + esc(q[4] + ", " + q[5] + ", " + k + " switches: go to the list") + '"><rect x="' + q[1] + '" y="760" width="340" height="64" rx="6"/><text x="' + (q[1] + 12) + '" y="786" class="t1">' + esc(q[4]) + '</text><text x="' + (q[1] + 12) + '" y="810" class="t2">' + esc(q[5] + " \u00b7 " + k + " switches") + "</text></a>";
   });
   g +=
     '<text x="500" y="408" text-anchor="middle" class="t2 po">Port-channel 1</text><text x="500" y="450" text-anchor="middle" class="t2 po">(LACP)</text>';

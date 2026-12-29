@@ -1089,7 +1089,7 @@ function ifErrDisabled(sw) {
   namesOf(sw).forEach(function (n) {
     const p = sw.ports[n], l = sw.links[n]; if (p.shutdown) return;
     const why = errDisabled(sw, n) ? (sw.psRun[n].why === "bpduguard" ? "bpduguard" : "psecure-violation") : l && l.unsupported ? "gbic-invalid" : null;
-    if (why) L.push(pad(short(n), 10) + pad(p.desc, 19) + pad("err-disabled", 13) + why);
+    if (why) L.push(pad(short(n), 10) + pad(p.desc, 18) + " " + pad("err-disabled", 13) + why);   /* The Hephaestian Chaos: the name cut at 18, as a switch prints it */
   });
   return L;
 }
@@ -1101,7 +1101,9 @@ function ifStatus(sw) {
     const ng = up ? negotiated(p, l) : null;
     const dx = up ? (ng.auto.duplex ? "a-" : "") + ng.duplex : p.duplex === "auto" ? "auto" : p.duplex;
     const sp = up ? (ng.auto.speed ? "a-" : "") + spTxt(ng.speed) : p.speed === "auto" ? "auto" : p.speed;
-    L.push(pad(short(n), 10) + pad(p.desc, 19) + pad(p.shutdown ? "disabled" : errDisabled(sw, n) || (l && l.unsupported) ? "err-disabled" : up ? (spanDest(sw, n) ? "monitoring" : "connected") : "notconnect", 13) + pad(vlanCol(sw, n, up), 11) + pad(dx, 7) + pad(sp, 7) + (p.sfp ? (l && l.module ? l.module : "Not Present") : p.max === 100 ? "10/100BaseTX" : "10/100/1000BaseTX"));
+    /* The Hephaestian Chaos: the name cut at 18 and a space before the status, as a switch prints it (a name of 19 or more ran into it:
+       "DOOR B2-DOOR-01 (RDconnected"; E4's names are all shorter, so its output is unchanged) */
+    L.push(pad(short(n), 10) + pad(p.desc, 18) + " " + pad(p.shutdown ? "disabled" : errDisabled(sw, n) || (l && l.unsupported) ? "err-disabled" : up ? (spanDest(sw, n) ? "monitoring" : "connected") : "notconnect", 13) + pad(vlanCol(sw, n, up), 11) + pad(dx, 7) + pad(sp, 7) + (p.sfp ? (l && l.module ? l.module : "Not Present") : p.max === 100 ? "10/100BaseTX" : "10/100/1000BaseTX"));
   });
   return L;
 }
