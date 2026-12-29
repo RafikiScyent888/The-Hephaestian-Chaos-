@@ -21,7 +21,8 @@ the site never shows them.
     has the phone system and the wireless controller racked beside it).
 - **The closets** (`#/idf/01` to `#/idf/12`). Each IDF's switches, its fibre runs back to the MDF, and every port in use: desks,
   phones, cameras, access points, printers, door controllers, and on the floor the line controllers and operator panels (a 3D
-  controller and panel on each production closet's page, a 3D desk phone on the office closets with desk phones).
+  controller and panel on each production closet's page, a 3D desk phone on the office closets with desk phones). Each closet's
+  cameras, recorder and doors in 3D too, one at a time: the cameras, the video recorder, the door controller and its badge reader.
 - **Security operations** (`#/soc`). The SOC's queues, its sources and some of its incidents. Building 4's cleared SOC is shown
   locked.
 - **The vulnerability register** (`#/vulns`). 3,047 findings since the first full scan, each with a CVSS 3.1 vector and its score

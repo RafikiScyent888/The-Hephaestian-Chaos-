@@ -580,3 +580,6 @@ export function deskPhone(o = {}) {
   named(kit, "device:Desk phone", { type: "phone", model: "KD-210" });
   return named(g, "device:Desk phone", { type: "phone", model: "KD-210", w: 240, h: 160, d: 200 });
 }
+
+/* for the security gear (kd-security.js), built the same way */
+export { lcd, lit, bracket, light, dark, terminals, feet, BACK, CORD };

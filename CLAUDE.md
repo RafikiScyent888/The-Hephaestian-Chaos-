@@ -103,7 +103,9 @@ The design choices made here (shown to the owner in the slice 2 preview; change 
 - The production firewall's rules: the floor (VLAN 30) reaches only the MES server (10.20.123.20, HTTPS) and kd-infra-01's time;
   the floor's wireless (31) only the MES server; the office reaches the controllers only from the MES server, on Modbus (TCP 502).
   Everything else from the floor is denied and logged.
-- Badge readers (B2-RDR-01 to 36) are wired to their door controllers (Wiegand), not on the network: doors 1 to 8 have 3, the rest 2.
+- Badge readers (B2-RDR-01 to 36) are wired to their door controllers, not on the network: doors 1 to 8 have 3, the rest 2. Over
+  OSDP, its secure channel on: the register's Wiegand findings on them are all closed, their fix "Readers moved to OSDP with secure
+  channel" (this note and the closet page said Wiegand until 29 December 2026).
 - MAC addresses are locally administered and made from the closet, switch and port.
 
 The engine gained (each marked "The Hephaestian Chaos"; E4 behaves as before without a layout): per-switch port layouts (FastEthernet,
@@ -152,9 +154,37 @@ switch's own serial number, and a firewall rule's `log` kept as typed.
   - LB-4100 (`loadBalancer`): as photographed (APPLICATION DELIVERY CONTROLLER / LOAD BALANCER, its lights, display and four buttons,
     MGMT and CONSOLE, USB 3, RESET, the vent band, LAN/WAN 1 to 8, the 10G SFP+ slots 9 to 12 marked UPLINK 1-4); the photo's
     display reads LB-4190, this one LB-4100. Built and kept for the web tier: nothing in the lab shows it yet.
-- Photographs still needed: the MDF racks and IDF cabinets, the UPS and PDUs, and the console server (slice 1); Building 1's gear
-  (the satellite kits, the drone link antennas, a ground control station, a 5G router, outdoor cameras, an NVR, video storage, a door
-  controller and badge reader).
+- `assets/models/kd-security.js`: the closets' cameras, recorders and doors, from the owner's third photographs (29 December 2026,
+  also in the private repo), built with E4's parts and kd-gear.js's helpers:
+  - IPC-6200B (`bulletCamera`), IPC-6400T (`turretCamera`), IPC-6800P (`ptzCamera`): as photographed (the bullet's sun hood and arm,
+    the turret's ball in its cradle, the PTZ's wall arm, body, head and bubble), each with its pigtail ending in a white waterproof
+    coupler that takes the patch cord (`port:LAN`). No light on a camera: a lit port means nothing here; what's cabled does.
+  - NVR-6432 (`videoRecorder`): the photo's 2U front (nine bays behind a perforated door, open on its hinge, the lights, USB, a
+    display that reads the recorder's own name) and back (16 PoE camera ports, LAN 1 and 2, HDMI, VGA, audio, alarm terminals, USB,
+    eSATA, two fans, two power supplies). The photo reads NVR-N22; this one NVR-6432. Only LAN 1 is cabled and lit: the lab's
+    cameras are on the closets' switches, which power them, so the recorder's own PoE ports are empty.
+  - SA-2400 (`videoStorage`): the photo's 4U, 24 bays, a control strip with its unit number, MGMT, two SFP+ data ports, two power
+    supplies. The photo reads SA-8400; this one SA-2400. Built and kept for the video system (Overlook VMS): nothing shows it yet.
+  - AXR-8 (`doorController`): the photo's cabinet, its door open, the board (four reader terminals, four lock relays, eight inputs,
+    power, the network jack), the battery and the power supply's board. The photo reads AXR-6; this one AXR-8. Each reader terminal
+    takes either kind of reader (+12V, GND, A/D0, B/D1, LED, BZR); the lab's readers are on OSDP (the register's closed Wiegand
+    findings' fix), so four of its six are wired. A reader's light on the board is lit when a reader is wired to it.
+  - PR-300 (`badgeReader`): as photographed, plus a keypad: the lab's reader takes a badge and a PIN (the photo's has no keypad).
+    `doorKit` stands one beside its controller, cabled to the side knockout; the other readers' cables leave by the top.
+  - The ceiling dome is E4's (`ceilingDome`, IPC-6300D here), its cable's flag the camera's own name (`o.flag`, marked "The
+    Hephaestian Chaos"); it is seen from below the ceiling, and its close-up looks at the coupler above the tile.
+  - The older PTZ-680s have no model: there is no photograph of one. A closet's page says so.
+  - Each closet's page has "Cameras, the recorder and the doors" (`#security`): the counts and the doors in words, then one viewer
+    (`#m3d3`, `window.__m3d3`) with a button for each kind the closet has (the first of each: production closets a PTZ camera, a
+    dome, the recorder, the door; the office closets a bullet, a turret, the recorder on IDF-07 and IDF-08 only, the door). The one
+    shown is marked three ways (filled, a yellow edge and "Showing:"). Beside it, what it is, its switch and port, its VLAN and address,
+    its PoE class, and what each of its ports has; B2-NVR-1 and B2-NVR-2 are named the two oldest, retired by CHG-1191.
+  - The viewer gained `swap` (another model in the same view, the old one's buffers freed), `model()`, `plugged()` (the ports with a
+    plug in them, or wires a model marks) and `roles()` (every light with a role, on or off); a model may set its own views
+    (`userData.views`, a direction or `{dir, at, dist}`), and a tall model backs off until it fits.
+- Photographs still needed: the MDF racks and IDF cabinets, the UPS and PDUs, and the console server (slice 1); an older PTZ camera
+  (the PTZ-680). Building 1's photographs came on 29 December 2026 (the satellite kits and router, the drone link antennas, a ground
+  control station, a 5G router): their models are for Building 1.
 
 ## The engine (`js/net/`)
 
@@ -199,11 +229,24 @@ shown to fail on a planted fault first.
     beside the distribution switch, the phone system and the wireless controller draw with their own ports, only their uplinks lit, their
     words naming each, its port and what it serves, and their own Turn buttons turning them; IDF-07's desk phone draws with its four
     ports, LAN and PC lit, its words on the voice VLAN; no desk phone on IDF-10 (softphones) or a production closet.
-  - Between panes the drive clears the model handles (`window.__m3d`, `__m3d2`), since a change of hash keeps the document.
-  - 22 plants, each changing one served file (eight for the models: plugged-in ports unlit, a model missing, a port lit off by one, a
+  - the closets' cameras, recorder and doors: IDF-01's four buttons, each model swapped into the one view with its own ports, what's
+    cabled exactly what the page says (the camera's LAN; the recorder's LAN 1, lit, with 16 PoE ports and LAN 2 empty; the door
+    controller's network port and a reader terminal for each reader listed, its reader lights matching), the words (the camera's PoE
+    class, B2-NVR-1 and CHG-1191, OSDP), Turn right turning it; IDF-07's bullet and turret, B2-NVR-7 with no retirement, the PTZ-680s
+    said to have no model; no recorder offered on IDF-09.
+  - Between panes the drive clears the model handles (`window.__m3d`, `__m3d2`, `__m3d3`), since a change of hash keeps the document.
+  - 27 plants (five for the closets' security gear: the section gone, the picker's swap dead, the recorder's wrong LAN lit, a reader
+    left off the controller, the PTZ camera uncabled); before them 22, each changing one served file (eight for the models: plugged-in ports unlit, a model missing, a port lit off by one, a
     production closet's model gone, the rack pair gone, the phone system's wrong port lit, the pair's buttons dead, the phone's PC port
     unlit); also, on every pane and the not-found ones, no link in running text set against
     punctuation.
+- `node verify/gear.mjs [--plants | --list]`: every model in kd-gear.js and kd-security.js drawn on its own (22 cases, the LB-4100 and
+  SA-2400 among them, which no page shows): each draws, carries its device name, has exactly its ports, lights only what is live, has a
+  cord or wires in exactly the ports it should, and its lights with a role on or off as the device shows them; no page errors, nothing
+  from outside; and its view not empty (E4's layer 3 switch is a case too, its views the viewer's own). 7 plants (a model that throws,
+  the storage lit with nothing live, a PoE port short, a reader light lit with no reader,
+  a reader's wires unmarked, the load balancer gone, and an array's own .at method taken for a point to look at, which blanked
+  every E4 model while this was built: the drive caught it on core 1).
 - The program's page checkers, the same as the sim repos'. They were changed here to keep a pane's `#` in the address (the sim repos
   encode it):
   - `aaa-detail.mjs`: AAA as each page opens, desk and phone. It also measures text on an SVG path (the crest's motto) glyph by glyph:

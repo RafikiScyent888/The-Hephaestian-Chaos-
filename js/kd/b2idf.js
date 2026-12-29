@@ -8,7 +8,7 @@
    - the closets keep the switch count they had at the first scan (41 MSW-1100s: four in IDF-01 to IDF-05, three in IDF-06 to IDF-12),
      each replaced one for one by an MSW-2900P, except the five still waiting (IDF-07 to IDF-11, switch 1: CHG-1184);
    - the register's own names: switches B2-IDF-07-SW1, cameras B2-CAM-001 to 213, recorders B2-NVR-1 to 8, door controllers B2-DOOR-01 to 14
-     (badge readers B2-RDR-01 to 36 wired to them by Wiegand, never on the network), printers B2-PRN-01 to 30, the line controllers and
+     (badge readers B2-RDR-01 to 36 wired to them over OSDP, the register's closed Wiegand findings' fix, never on the network), printers B2-PRN-01 to 30, the line controllers and
      panels RVM-LINE1-PLC1 and RVM-LINE1-HMI1, computers RVM-PC-0001 to 1200.
    The choices made here are listed in the preview for the owner (CLAUDE.md, "slice 2"). Every address is the VLAN's own /24 (VLAN 40 is
    10.20.40.0/24). MAC addresses are locally administered (02, 06, 0a or 0e in the first byte): none claims a real maker. */

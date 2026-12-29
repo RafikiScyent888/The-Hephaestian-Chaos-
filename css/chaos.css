@@ -261,6 +261,13 @@ canvas.m3d:focus-visible{outline:3px solid var(--y);outline-offset:2px}
 .m3d-ctl{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}
 .m3d-ctl button{background:var(--panel2);color:var(--ink);border:2px solid var(--steel);border-radius:4px;padding:7px 12px;font:700 15px var(--body);cursor:pointer;min-height:40px}
 .m3d-ctl button:hover{border-color:var(--y)}
+/* The closet's security gear: one viewer, a button for each kind; the one shown is filled, edged in yellow and ticked */
+.m3d-pick{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0 12px}
+.m3d-pick button{background:var(--panel2);color:var(--ink);border:2px solid var(--steel);border-radius:4px;padding:8px 12px;font:700 15px var(--body);cursor:pointer;min-height:44px;text-align:left}
+.m3d-pick button:hover{border-color:var(--y)}
+.m3d-pick button[aria-pressed="true"]{background:var(--bp);border-color:var(--y);box-shadow:inset 4px 0 0 var(--y)}
+.m3d-pick button[aria-pressed="true"]::before{content:"\2713\00a0Showing:\00a0";color:var(--y)}
+#m3d3-what{margin:8px 0}
 /* the register */
 .filters{display:flex;flex-wrap:wrap;align-items:flex-end;gap:10px 14px;margin:0 0 14px}
 .filters label{display:grid;gap:4px;font-weight:700;font-size:15px;color:var(--steel)}

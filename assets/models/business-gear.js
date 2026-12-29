@@ -379,7 +379,7 @@ export function ceilingDome(o = {}) {
   const hook = jHook(); hook.position.set(300, top + 72, -70); g.add(hook);
   if (o.cable !== false) {
     const plug = plugInto(P.jack, rj45Plug({ standard: "T568B", boot: 0x2c55b8, jacket: 0x2c55b8 })); sleeveOn(plug);
-    const fl = cableFlag(["CAM-01", "WAITING AREA"], 3.05); fl.position.z = -70; plug.add(fl);
+    const fl = cableFlag(o.flag || ["CAM-01", "WAITING AREA"], 3.05); fl.position.z = -70; plug.add(fl);   /* The Hephaestian Chaos: o.flag, the camera's own name */
     cableFrom(g, plug, [[262, top + 16, -10], [288, top + 40, -50], [300, top + 54, -70], [322, top + 56, -110], [350, top + 48, -260]], { straight: 72, text: "CAT6 CMP PLENUM  ·  23AWG 4PR  ·  TIA-568.2  ·  UL VERIFIED  ·  CAM-01" });
   }
   return named(g, "device:Ceiling dome camera", { type: "dome-camera", w: 124, h: 74, d: 124 });

@@ -38,7 +38,13 @@ const PLANTS = {
   "pair-model-gone": ["js/panes/device.js", 'const h2 = root.querySelector("#m3d2");', "const h2 = null;"],
   "pair-wrong-port": ["js/panes/device.js", 'px: { live: new Set(["LAN 1"])', 'px: { live: new Set(["LAN 2"])'],
   "pair-buttons-dead": ["js/panes/device.js", "controls(h2, v);", ""],
-  "phone-pc-unlit": ["js/panes/idf.js", "lan: true, pc: true }", "lan: true, pc: false }"]
+  "phone-pc-unlit": ["js/panes/idf.js", "lan: true, pc: true }", "lan: true, pc: false }"],
+  /* the closet's cameras, recorder and doors (the owner's third photographs) */
+  "sec-gone": ["js/panes/idf.js", "    security(c, sws, doors);", "    \"\";"],
+  "sec-swap-dead": ["js/panes/idf.js", "if (!g || v3.current === g.kind) return;", "return;"],
+  "nvr-wrong-lan": ["js/panes/idf.js", 'return { name: g.p.name, live: new Set(["LAN 1"]) };', 'return { name: g.p.name, live: new Set(["LAN 2"]) };'],
+  "door-readers-short": ["js/panes/idf.js", "readers: g.p.readers };", "readers: g.p.readers.slice(1) };"],
+  "cam-unplugged": ["assets/models/kd-security.js", "  if (o.cable !== false) patch(g, C.jack, [[42, 120, 130]", "  if (false) patch(g, C.jack, [[42, 120, 130]"]
 };
 const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".mjs": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".png": "image/png", ".woff2": "font/woff2", ".json": "application/json", ".ico": "image/x-icon" };
 function serve(plant) {
@@ -62,7 +68,7 @@ async function drive(plantName) {
   const errs = []; p.on("pageerror", function (e) { errs.push(e.message); }); p.on("requestfailed", function (r) { errs.push("failed " + r.url()); });
   p.on("response", function (r) { if (r.status() >= 400) errs.push(r.status() + " " + r.url()); });
   /* a change of hash keeps the document, so the last pane's model handles are cleared first: a check never reads a stale model */
-  const go = async function (h) { await p.evaluate(function () { window.__m3d = null; window.__m3d2 = null; }).catch(function () {}); await p.goto(base + "hq.html" + h, { waitUntil: "load" }); await p.waitForTimeout(250); };
+  const go = async function (h) { await p.evaluate(function () { window.__m3d = null; window.__m3d2 = null; window.__m3d3 = null; }).catch(function () {}); await p.goto(base + "hq.html" + h, { waitUntil: "load" }); await p.waitForTimeout(250); };
   const termText = function () { return p.$eval("#term", function (t) { return t.textContent; }); };
   const typeCmd = async function (c) { await p.fill("#term-line", c); await p.press("#term-line", "Enter"); await p.waitForTimeout(60); };
   /* a laid-out switch's model: it has the switch's own ports (fam1 to famN and the extra ones), and its lit ports are exactly the ones
@@ -224,6 +230,50 @@ async function drive(plantName) {
     ok(kit === "ETH,ETH 1", "IDF-01: the controller's and panel's Ethernet ports should be lit (" + kit + ")");
     const gear = await p.$$eval("#line #m3d-list li", function (ls) { return ls.map(function (l) { return l.textContent; }); });
     ok(gear.length >= 5 && gear.some(function (t) { return /CTL-420/.test(t); }) && gear.some(function (t) { return /HMI-700/.test(t); }), "IDF-01: the line's controllers and panels aren't listed by port (" + gear.length + ")");
+    /* the closet's cameras, recorder and doors: one viewer, a button for each kind; each model its own ports, what's cabled exactly
+       what the page says */
+    const sec = async function (where) {
+      await p.waitForFunction(function () { return window.__m3d3 && window.__m3d3.frames() > 0; }, null, { timeout: 15000 }).catch(function () {});
+      return p.evaluate(function () { const v = window.__m3d3; return v && document.querySelector("#security #m3d3 canvas") ? { model: v.model(), ports: v.ports(), lit: v.lit().sort().join(","), plugged: v.plugged().sort().join(","), roles: v.roles(), frames: v.frames() } : null; });
+    };
+    const pick = async function (label) {
+      const b = p.locator("#sec-pick button", { hasText: label }).first(); if (!(await b.count())) return false;
+      await b.click(); await p.waitForTimeout(400); return (await b.getAttribute("aria-pressed")) === "true";
+    };
+    const labels = async function () { return p.$$eval("#sec-pick button", function (bs) { return bs.map(function (b) { return b.textContent.replace(/^\u2713\s*Showing:\s*/, ""); }); }).catch(function () { return []; }); };
+    ok(!!(await p.$("#security")), "IDF-01: no cameras, recorder and doors section");
+    if (await p.$("#security")) {
+      ok((await labels()).join("|") === "PTZ camera (IPC-6800P)|Ceiling dome camera (IPC-6300D)|Video recorder (NVR-6432)|Door controller and badge reader (AXR-8 and PR-300)", "IDF-01: the gear buttons are wrong (" + (await labels()).join("|") + ")");
+      const s0 = await sec("IDF-01");
+      ok(s0 && /Outdoor PTZ|PTZ camera/.test(s0.model) && s0.plugged === "LAN" && s0.ports.length === 1, "IDF-01: the PTZ camera didn't draw with its cord in its one port (" + JSON.stringify(s0 && [s0.model, s0.plugged]) + ")");
+      ok(/B2-CAM-\d{3}/.test(await p.textContent("#m3d3-what")) && /class 4/.test(await p.textContent("#m3d3-what")), "IDF-01: the PTZ camera's words don't name it and its PoE class");
+      ok(await pick("Ceiling dome"), "IDF-01: the dome's button didn't press");
+      const s1 = await sec(); ok(s1 && /Ceiling dome/.test(s1.model) && s1.plugged === "LAN", "IDF-01: the dome didn't replace the PTZ camera, cabled (" + JSON.stringify(s1 && [s1.model, s1.plugged]) + ")");
+      ok(await pick("Video recorder"), "IDF-01: the recorder's button didn't press");
+      const s2 = await sec(); const sp = s2 ? s2.ports : [];
+      ok(s2 && /Video recorder/.test(s2.model) && sp.indexOf("LAN 1") >= 0 && sp.indexOf("LAN 2") >= 0 && sp.filter(function (k) { return /^PoE \d+$/.test(k); }).length === 16, "IDF-01: the recorder didn't draw with LAN 1, LAN 2 and 16 PoE ports (" + sp.length + ")");
+      ok(s2 && s2.lit === "LAN 1" && s2.plugged === "LAN 1", "IDF-01: the recorder's LAN 1 should be its only port cabled and lit (lit " + (s2 && s2.lit) + ", cabled " + (s2 && s2.plugged) + ")");
+      const nvrText = await p.textContent("#m3d3-what");
+      ok(/B2-NVR-1/.test(nvrText) && /CHG-1191/.test(nvrText) && /16 PoE camera ports are empty/.test(nvrText), "IDF-01: the recorder's words don't name it, its retirement and its empty PoE ports");
+      ok(await pick("Door controller"), "IDF-01: the door's button didn't press");
+      const s3 = await sec(), rd = await p.$$eval("#m3d3-list li", function (ls) { return ls.filter(function (l) { return /^READER \d/.test(l.textContent) && /B2-RDR-\d+/.test(l.textContent); }).length; });
+      const wired = s3 ? s3.plugged.split(",").filter(function (k) { return /^READER/.test(k); }).length : -1;
+      ok(s3 && /Door controller/.test(s3.model) && rd >= 2 && wired === rd && /ETHERNET/.test(s3.plugged) && s3.lit === "ETHERNET", "IDF-01: the door controller's wired readers (" + wired + ") aren't the " + rd + " the page lists, or its network port isn't cabled and lit");
+      ok(s3 && [1, 2, 3, 4].every(function (k) { return s3.roles["RDR " + k] === (k <= rd); }), "IDF-01: the door controller's reader lights don't match its readers (" + JSON.stringify(s3 && s3.roles) + ")");
+      ok(/OSDP/.test(await p.textContent("#m3d3-what")), "IDF-01: the door's words don't say how its readers are wired");
+      const f0 = s3 ? s3.frames : 0; await p.click('#security .m3d-ctl button[data-t="30"]'); await p.waitForTimeout(300);
+      ok(await p.evaluate(function () { return window.__m3d3 ? window.__m3d3.frames() : -1; }) > f0, "IDF-01: Turn right didn't turn the door controller");
+    }
+    await go("#/idf/07");
+    ok((await labels()).join("|") === "Outdoor bullet camera (IPC-6200B)|Outdoor turret camera (IPC-6400T)|Video recorder (NVR-6432)|Door controller and badge reader (AXR-8 and PR-300)", "IDF-07: the gear buttons are wrong (" + (await labels()).join("|") + ")");
+    const t0 = await sec(); ok(t0 && /bullet/.test(t0.model) && t0.plugged === "LAN", "IDF-07: the bullet camera didn't draw, cabled");
+    ok(await pick("turret") && /turret/.test(((await sec()) || {}).model || ""), "IDF-07: the turret camera didn't replace the bullet");
+    ok(/PTZ-680s have no 3D model/.test(await p.textContent("#security")), "IDF-07: the older PTZ-680s aren't said to have no model");
+    await pick("Video recorder"); const r7 = await p.textContent("#m3d3-what");
+    ok(/B2-NVR-7/.test(r7) && !/CHG-1191/.test(r7), "IDF-07: the recorder's words should name B2-NVR-7, with no retirement");
+    await go("#/idf/09"); const l9 = await labels();
+    ok(l9.length === 3 && !l9.some(function (t) { return /recorder/.test(t); }), "IDF-09: a recorder offered where the closet has none (" + l9.join("|") + ")");
+
     await go("#/vulns/KD-V-01820"); const lk = await p.$('#fact a[href="#/device/i08s1"]'); ok(!!lk, "KD-V-01820: the finding's switch isn't linked to its page");
     if (lk) { await lk.click(); await p.waitForTimeout(300); ok(/IDF-08 switch 1/.test(await p.textContent("#pane-title")), "KD-V-01820: the link didn't open IDF-08 switch 1"); }
 

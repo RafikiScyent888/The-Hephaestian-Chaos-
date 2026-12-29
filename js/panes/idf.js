@@ -4,6 +4,7 @@ import { IDFS, viewSession } from "../kd/b2net.js";
 import { GEAR, CLASS_W, OLD, MODELS } from "../kd/b2idf.js";
 import { register, KINDS } from "../kd/vulns.js";
 import { CHANGES } from "../kd/data.js";
+import { STILL } from "../kd/vulns.js";
 import { esc, n, pill, section, head, table, kpi } from "./ui.js";
 
 const pad = function (v) { return String(v).padStart(2, "0"); };
@@ -48,16 +49,81 @@ const deskPhoneOf = function (sws) {
   return null;
 };
 const lineGear = function (sws) { const out = []; sws.forEach(function (x) { Object.keys(x.ports).sort(portOrder).forEach(function (pn) { const p = x.ports[pn]; if (p.kind === "plc" || p.kind === "hmi") out.push({ s: x.s, pn: pn, p: p }); }); }); return out; };
-/* the live part: a production closet's 3D controller and panel, or an office closet's desk phone */
+/* The Hephaestian Chaos: the closet's cameras, recorder and door, from the owner's photographs: the first of each kind the closet has,
+   with its switch and port. The older PTZ-680s have no model (no photograph of one yet) */
+const SEC = [["ptz", "PTZ camera"], ["dome", "Ceiling dome camera"], ["bullet", "Outdoor bullet camera"], ["turret", "Outdoor turret camera"], ["nvr", "Video recorder"], ["door", "Door controller and badge reader"]];
+export function securityGear(sws) {
+  const first = {}; sws.forEach(function (x) { Object.keys(x.ports).sort(portOrder).forEach(function (pn) { const p = x.ports[pn]; if (!first[p.kind]) first[p.kind] = { x: x, pn: pn, p: p }; }); });
+  return SEC.filter(function (k) { return first[k[0]]; }).map(function (k) { return Object.assign({ kind: k[0], label: k[1], model: k[0] === "door" ? GEAR.door.model + " and PR-300" : GEAR[k[0]].model }, first[k[0]]); });
+}
+const secOpts = function (g) {
+  if (g.kind === "nvr") return { name: g.p.name, live: new Set(["LAN 1"]) };
+  if (g.kind === "door") return { name: g.p.name, readers: g.p.readers };
+  return { name: g.p.name };
+};
+const at = function (g) { return 'port <span class="mono">' + esc(g.pn) + "</span> of switch " + g.x.s; };
+/* the words beside the model: what it is, where it plugs in, what each of its ports has */
+function secWords(g, c) {
+  const rec = securityGear(c.switches).find(function (k) { return k.kind === "nvr"; });
+  const p = g.p, cls = GEAR[g.kind].cls, oldest = STILL.nvrs.indexOf(p.name) >= 0, chg = CHANGES.find(function (k) { return k.id === "CHG-1191"; });
+  let what = esc(g.label) + ' <span class="mono">' + esc(p.name) + "</span> (" + esc(g.model) + ") on " + at(g) + ", VLAN " + p.vlan + ', <span class="mono">' + esc(p.ip) + "</span>";
+  let list = [];
+  if (/ptz|dome|bullet|turret/.test(g.kind)) {
+    what += ": its switch powers it (PoE, class " + cls + ", " + CLASS_W[cls].toFixed(1) + " W set aside). Its pigtail ends in a waterproof coupler that takes the patch cord. It sends its video across the network to " + (c.kind === "production" ? "the line&rsquo;s recorder" + (rec ? ', <span class="mono">' + esc(rec.p.name) + "</span>" : "") : "the office block&rsquo;s two recorders, B2-NVR-7 and B2-NVR-8") + ".";
+    list = [["LAN", "the patch cord to " + at(g)]];
+  } else if (g.kind === "nvr") {
+    what += ". Its LAN 1 is cabled to the switch, the only port lit. Its own 16 PoE camera ports are empty: this site&rsquo;s cameras take their power from the closet&rsquo;s switches and send their video to the recorder across the network." +
+      (oldest ? " It is one of the two oldest recorders: " + esc(chg.id) + " retires it (" + esc(chg.when) + ") and moves its cameras to Overlook VMS." : "");
+    list = [["LAN 1", "the patch cord to " + at(g)], ["LAN 2", "nothing"], ["PoE 1 to 16", "nothing: the cameras are on the switches"]];
+  } else {
+    what += ". Its badge readers (PR-300: a badge and a PIN) are wired to its reader terminals over OSDP, its secure channel on, not to the network: only the controller has an address. They moved off Wiegand, which sent a badge&rsquo;s number unencrypted (the register&rsquo;s findings, closed).";
+    list = [["ETHERNET", "the patch cord to " + at(g)]].concat(p.readers.map(function (r, i) { return ["READER " + (i + 1), '<span class="mono">' + esc(r) + "</span>" + (i ? "" : ", standing beside it")]; }));
+    for (let i = p.readers.length; i < 4; i++) list.push(["READER " + (i + 1), "nothing"]);
+  }
+  return { what: what, list: list.map(function (q) { return '<li><span><span class="mono">' + q[0] + "</span>:</span> <span>" + q[1] + "</span></li>"; }).join("") };
+}
+/* each model's own buttons, the ones straight after its holder */
+const bind = function (holder, v) { const ctl = holder.nextElementSibling; if (ctl) ctl.querySelectorAll("button").forEach(function (b) { b.addEventListener("click", function () { if (b.dataset.v) v.look(b.dataset.v); else if (b.dataset.t) v.turn(+b.dataset.t); else v.zoom(+b.dataset.z); }); }); };
+/* the live part: a production closet's 3D controller and panel, or an office closet's desk phone; and the closet's security gear */
 export function mount(root, sim, num) {
-  const holder = root.querySelector("#m3d"), c = closetOf(num); if (!holder || !c) return;
+  const c = closetOf(num); if (!c) return;
+  const holder = root.querySelector("#m3d"), h3 = root.querySelector("#m3d3");
   const dp = c.kind === "production" ? null : deskPhoneOf(c.switches);
   import("../kd/view3d.js").then(function (M) {
-    const v = dp ? M.mount(holder, { label: "desk phone " + dp.p.phone.name, model: GEAR.phone.model }, new Set(), M.phoneModel({ ext: dp.p.phone.ext, name: dp.p.phone.name, ip: dp.p.phone.ip, lan: true, pc: true }))
-      : M.mount(holder, { label: "line " + c.n + "\u2019s controller and operator panel", model: GEAR.plc.model + " and " + GEAR.hmi.model }, new Set(), M.lineModel(c.n)); if (!v) return;
-    root.querySelectorAll(".m3d-ctl button").forEach(function (b) { b.addEventListener("click", function () { if (b.dataset.v) v.look(b.dataset.v); else if (b.dataset.t) v.turn(+b.dataset.t); else v.zoom(+b.dataset.z); }); });
-    window.__m3d = v;
-  }).catch(function (e) { holder.insertAdjacentHTML("beforeend", '<p class="note">The 3D model didn&rsquo;t load (' + esc(e.message) + ").</p>"); });
+    if (holder) {
+      const v = dp ? M.mount(holder, { label: "desk phone " + dp.p.phone.name, model: GEAR.phone.model }, new Set(), M.phoneModel({ ext: dp.p.phone.ext, name: dp.p.phone.name, ip: dp.p.phone.ip, lan: true, pc: true }))
+        : M.mount(holder, { label: "line " + c.n + "\u2019s controller and operator panel", model: GEAR.plc.model + " and " + GEAR.hmi.model }, new Set(), M.lineModel(c.n));
+      if (v) { bind(holder, v); window.__m3d = v; }
+    }
+    if (h3) {
+      const gear = securityGear(c.switches), g0 = gear[0];
+      const v3 = M.mount(h3, { label: g0.label + " " + g0.p.name, model: g0.model }, new Set(), M.securityModel(g0.kind, secOpts(g0))); if (!v3) return;
+      v3.current = g0.kind; bind(h3, v3); window.__m3d3 = v3;
+      root.querySelectorAll("#sec-pick button").forEach(function (b) {
+        b.addEventListener("click", function () {
+          const g = gear.find(function (k) { return k.kind === b.dataset.gear; }); if (!g || v3.current === g.kind) return;
+          v3.swap(M.securityModel(g.kind, secOpts(g)), { label: g.label + " " + g.p.name, model: g.model }); v3.current = g.kind;
+          root.querySelectorAll("#sec-pick button").forEach(function (o) { o.setAttribute("aria-pressed", o === b ? "true" : "false"); });
+          const w = secWords(g, c); root.querySelector("#m3d3-what").innerHTML = w.what; root.querySelector("#m3d3-list").innerHTML = w.list;
+        });
+      });
+    }
+  }).catch(function (e) { (holder || h3).insertAdjacentHTML("beforeend", '<p class="note">The 3D model didn&rsquo;t load (' + esc(e.message) + ").</p>"); });
+}
+
+/* the closet's cameras, recorder and doors: the counts, the doors in words, and one viewer with a button for each kind of gear */
+function security(c, sws, doors) {
+  const gear = securityGear(sws); if (!gear.length) return "";
+  const all = [].concat.apply([], sws.map(function (x) { return Object.keys(x.ports).map(function (k) { return x.ports[k]; }); })), w0 = secWords(gear[0], c);
+  const cams = all.filter(function (p) { return /dome|ptz|bullet|turret/.test(p.kind); }), old = cams.filter(function (p) { return p.kind === "ptzold"; }).length;
+  const kinds = ["ptz", "dome", "bullet", "turret", "ptzold"].map(function (k) { const n = all.filter(function (p) { return p.kind === k; }).length; return n ? n + " " + GEAR[k].model : ""; }).filter(Boolean).join(", ");
+  const btn = '<div class="m3d-ctl" role="group" aria-label="Turn the model"><button type="button" data-v="front">Front</button><button type="button" data-v="back">Back</button><button type="button" data-v="ports">Close up</button>' +
+    '<button type="button" data-t="-30">Turn left</button><button type="button" data-t="30">Turn right</button><button type="button" data-z="0.8">Closer</button><button type="button" data-z="1.25">Further</button></div>';
+  return section("security", "Cameras, the recorder and the doors", "", '<p class="prose1">' + cams.length + " cameras (" + kinds + ") on VLAN " + cams[0].vlan + ", each powered by its switch" + (old ? "; the older PTZ-680s have no 3D model yet (no photograph of one)" : "") + ". " +
+    (doors.length ? "Doors: " + doors.map(function (p) { return what(p); }).join("; ") + "." : "") + "</p>" +
+    '<h3 class="h3">The gear, one at a time</h3><p class="prose1">The first of each kind in this closet, built from photographs of the real equipment' + (gear.some(function (g) { return g.kind === "dome"; }) ? " (the ceiling dome is E4&rsquo;s model)" : "") + ". Pick one, then drag it, or use the arrow keys, to turn it. A lit port has a live link.</p>" +
+    '<div class="m3d-pick" id="sec-pick" role="group" aria-label="Show">' + gear.map(function (g, i) { return '<button type="button" data-gear="' + g.kind + '" aria-pressed="' + (i ? "false" : "true") + '">' + esc(g.label) + " (" + esc(g.model) + ")</button>"; }).join("") + "</div>" +
+    '<p class="prose1" id="m3d3-what" aria-live="polite">' + w0.what + '</p><div class="m3d-wrap" id="m3d3"></div>' + btn + '<ul class="small plain lines" id="m3d3-list">' + w0.list + "</ul>", ["physSec", "install", "segment"]);
 }
 
 export function title(num) { const c = closetOf(num); return c ? c.name : "Not found"; }
@@ -108,5 +174,5 @@ export function render(sim, num) {
       kpi("Cameras", String(cams), cams ? "power from the switch" : "none here") + kpi("Power in use", used.toFixed(0) + " W", "of " + budget.toFixed(0) + " W the switches can give") + "</div>" +
     section("switches", "Its switches", "Each on its own fibre run (its uplink) back to the distribution switch in the MDF, at 1 Gb/s (1000BASE-SX at both ends). Port security, with BPDU guard, is on every port in use on the newer switches.", swTable + oldNote, ["switching", "media", "life"]) + line + phone +
     section("ports", "What\u2019s plugged in", "Every port in use, switch by switch. Open one for its ports.", ports, ["docs", "install", "segment"]) +
-    (doors.length ? section("doors", "Doors", "", '<p class="prose1">' + doors.map(function (p) { return what(p); }).join("; ") + ". Each badge reader is wired to its controller (Wiegand), not to the network: only the controller has an address.</p>", ["physSec"]) : "");
+    security(c, sws, doors);
 }
