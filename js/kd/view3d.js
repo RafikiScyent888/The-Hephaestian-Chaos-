@@ -9,6 +9,7 @@ import * as RACK from "../../assets/models/rack-gear.js";
 import * as BIZ from "../../assets/models/business-gear.js";
 import * as KD from "../../assets/models/kd-gear.js";
 import * as SEC from "../../assets/models/kd-security.js";
+import * as KB1 from "../../assets/models/kd-b1.js";
 
 const reduced = function () { return window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches; };
 /* the model for a device, its ports plugged and lit from the network's links */
@@ -25,9 +26,12 @@ export function modelFor(x, up) {
   if (x.kind === "brouter" && x.fw) return RACK.firewall({ plugged: Array.from({ length: 8 }, function (_, i) { return up.has("Gi0/" + i); }) });
   if (x.kind === "brouter") return BIZ.businessRouter({ plugged: Array.from({ length: 10 }, function (_, i) { return up.has("Gi0/" + i); }) });
   if (x.kind === "server") return RACK.rackServer({});
+  /* Building 1 (slice 3): Corvus Orbital's satellite kit on the roof and its router in the MDF, from the owner's photographs */
+  if (x.kind === "dish") return KB1.satelliteKit({ model: x.sub, cable: up.has("CABLE") });
+  if (x.kind === "ont" && x.isp === "isp3") return KB1.satelliteRouter({ live: up });
   return null;
 }
-export function has3d(x) { return x.kind === "mswitch" || x.kind === "brouter" || x.kind === "server"; }
+export function has3d(x) { return x.kind === "mswitch" || x.kind === "brouter" || x.kind === "server" || x.kind === "dish" || (x.kind === "ont" && x.isp === "isp3"); }
 /* a production line's controller and operator panel, side by side (the closet's page) */
 export function lineModel(line) { return KD.lineKit({ line: line, plc: { lit: true }, hmi: { lit: true } }); }
 /* a desk phone, its screen the phone's own (o: ext, name, ip, lan, pc); the phone system and the wireless controller in the MDF's rack */

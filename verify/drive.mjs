@@ -22,7 +22,7 @@ const PLANTS = {
   "heading-not-focused": ["js/app.js", 'if (t && lastKey !== null) t.focus({ preventScroll: true });', 'if (false) 0;'],
   "history-keys-off": ["js/panes/device.js", 'if (e.key === "ArrowUp" && hp > 0)', 'if (false)'],
   "suggestions-dead": ["js/panes/device.js", 'b.addEventListener("click", function () { run(b.dataset.cmd);', 'b.addEventListener("dblclick", function () { run(b.dataset.cmd);'],
-  "link-against-stop": ["js/app.js", '<a href="#/building/2">Go to Building 2</a></p>', '<a href="#/building/2">Go to Building 2</a>.</p>'],
+  "link-against-stop": ["js/app.js", '<a href="#/building/1">Go to Building 1</a></p>', '<a href="#/building/1">Go to Building 1</a>.</p>'],
   "nav-not-marked": ["js/app.js", 'if (a.dataset.nav === which) a.setAttribute("aria-current", "page");', 'if (false) 0;'],
   /* slice 2: the closets */
   "closet-boxes-dead": ["js/panes/b2.js", "'<a href=\"' + q[3] + '\" class=\"dev\"", "'<a data-href=\"' + q[3] + '\" class=\"dev\""],
@@ -44,7 +44,17 @@ const PLANTS = {
   "sec-swap-dead": ["js/panes/idf.js", "if (!g || v3.current === g.kind) return;", "return;"],
   "nvr-wrong-lan": ["js/panes/idf.js", 'return { name: g.p.name, live: new Set(["LAN 1"]) };', 'return { name: g.p.name, live: new Set(["LAN 2"]) };'],
   "door-readers-short": ["js/panes/idf.js", "readers: g.p.readers };", "readers: g.p.readers.slice(1) };"],
-  "cam-unplugged": ["assets/models/kd-security.js", "  if (o.cable !== false) patch(g, C.jack, [[42, 120, 130]", "  if (false) patch(g, C.jack, [[42, 120, 130]"]
+  "cam-unplugged": ["assets/models/kd-security.js", "  if (o.cable !== false) patch(g, C.jack, [[42, 120, 130]", "  if (false) patch(g, C.jack, [[42, 120, 130]"],
+  /* slice 3: Building 1's MDF */
+  "b1-route-missing": ["js/app.js", 'else if (p[0] === "building" && p[1] === "1")', "else if (false)"],
+  "b1-diagram-dead": ["js/panes/b1.js", "g += '<a href=\"#/device/' + id + '\" class=\"dev", "g += '<a data-href=\"#/device/' + id + '\" class=\"dev"],
+  "b1-crumb-says-b2": ["js/app.js", 'crumbs([CHAIR, ["Building " + DEV.buildingOf(s.d[p[1]]), "#/building/" + DEV.buildingOf(s.d[p[1]])]]', 'crumbs([CHAIR, ["Building 2", "#/building/2"]]'],
+  "b1-nav-unmarked": ["hq.html", 'data-nav="b1"', 'data-nav="b1x"'],
+  "b1-rules-gone": ["js/panes/b1.js", 'rules(sim, "fwpps") +', '"" +'],
+  "sat-kit-no-model": ["js/kd/view3d.js", 'if (x.kind === "dish") return', "if (false) return"],
+  "sat-router-dark": ["js/kd/view3d.js", "KB1.satelliteRouter({ live: up })", "KB1.satelliteRouter({ live: new Set() })"],
+  "b2-cables-leak": ["js/panes/b2.js", '&& (R[c.a.dev] === "mdf" || R[c.b.dev] === "mdf")', ""],
+  "b1-device-says-b2": ["js/panes/device.js", "export function buildingOf(x) { return (x && x.building) || 2; }", "export function buildingOf(x) { return 2; }"]
 };
 const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".mjs": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".png": "image/png", ".woff2": "font/woff2", ".json": "application/json", ".ico": "image/x-icon" };
 function serve(plant) {
@@ -87,7 +97,9 @@ async function drive(plantName) {
     /* every pane loads, with its heading, title, one footer, no errors */
     const PANES = [["#/", "The CIO’s chair"], ["#/building/2", "Building 2"], ["#/device/core1", "Core switch 1"], ["#/device/dcinfra", "Infrastructure server"], ["#/device/fwedge", "Edge firewall"],
       ["#/device/edge", "Edge router"], ["#/device/ontxw", "Fibre terminal"], ["#/soc", "Security operations"], ["#/vulns", "Vulnerability register"], ["#/vulns/KD-V-00001", "KD-V-00001"],
-      ["#/idf/01", "IDF-01"], ["#/idf/07", "IDF-07"], ["#/device/dist", "Distribution switch"], ["#/device/i07s1", "IDF-07 switch 1"], ["#/device/i07s2", "IDF-07 switch 2"], ["#/vulns/KD-V-01820", "KD-V-01820"]];
+      ["#/idf/01", "IDF-01"], ["#/idf/07", "IDF-07"], ["#/device/dist", "Distribution switch"], ["#/device/i07s1", "IDF-07 switch 1"], ["#/device/i07s2", "IDF-07 switch 2"], ["#/vulns/KD-V-01820", "KD-V-01820"],
+      ["#/building/1", "Building 1"], ["#/device/b1core1", "Building 1 core switch 1"], ["#/device/b1dist", "Building 1 distribution switch"], ["#/device/fwhas", "Harrowgate's firewall"], ["#/device/ppsw2", "Prairie Point's switch 2"],
+      ["#/device/fwsat", "Satellite line firewall"], ["#/device/satedge", "Satellite line edge router"], ["#/device/corvus", "Corvus Orbital's satellite router"], ["#/device/satkit", "Corvus Orbital's satellite kit"], ["#/building/3", "Building 3"]];
     for (const [h, title] of PANES) {
       await go(h); const t = await p.evaluate(function () { const h1 = document.querySelector("#pane-title"); return { h1: h1 && h1.textContent.trim(), title: document.title, foot: document.querySelectorAll("#cwp-footer").length }; });
       ok(t.h1 && t.h1.toLowerCase().includes(title.toLowerCase()), h + ": heading " + JSON.stringify(t.h1)); ok(t.title.includes(t.h1 || "?"), h + ": title " + t.title); ok(t.foot === 1, h + ": " + t.foot + " footers");
@@ -103,7 +115,7 @@ async function drive(plantName) {
         return out; });
       ok(!tight.length, h + ": a link set against punctuation: " + tight.join("; "));
     }
-    for (const n of [["#/", "cio"], ["#/building/2", "b2"], ["#/soc", "soc"], ["#/vulns", "vulns"]]) {
+    for (const n of [["#/", "cio"], ["#/building/1", "b1"], ["#/building/2", "b2"], ["#/device/fwhas", "b1"], ["#/device/core1", "b2"], ["#/soc", "soc"], ["#/vulns", "vulns"]]) {
       await go(n[0]); ok(await p.evaluate(function (w) { const a = document.querySelector('[data-nav="' + w + '"]'); return !!a && a.getAttribute("aria-current") === "page"; }, n[1]), n[0] + ": its nav item isn't marked current");
     }
 
@@ -276,6 +288,49 @@ async function drive(plantName) {
 
     await go("#/vulns/KD-V-01820"); const lk = await p.$('#fact a[href="#/device/i08s1"]'); ok(!!lk, "KD-V-01820: the finding's switch isn't linked to its page");
     if (lk) { await lk.click(); await p.waitForTimeout(300); ok(/IDF-08 switch 1/.test(await p.textContent("#pane-title")), "KD-V-01820: the link didn't open IDF-08 switch 1"); }
+
+    /* Building 1 (slice 3): its pane, the diagram's boxes, the VLANs and the tenants' rules; the device pages say Building 1; a tenant
+       firewall's packet-tracer suggestions answer as the rules say; the satellite kit and its router drawn from the photographs, with
+       exactly their cabled ports; Building 2's cable map has the two runs to Building 1 and nothing else of it */
+    await go("#/building/1");
+    const b1 = ["core1", "core2", "satkit", "corvus", "satedge", "fwsat", "b1core1", "b1core2", "fwhas", "b1dist", "fwpps", "hasw1", "hasw2", "ppsw1", "ppsw2"];
+    const hrefs = await p.$$eval("svg.net a", function (as) { return as.map(function (a) { return a.getAttribute("href"); }); });
+    ok(b1.every(function (id) { return hrefs.indexOf("#/device/" + id) >= 0; }), "Building 1: the diagram's boxes don't open every device (" + hrefs.length + " links)");
+    const vrows = await p.$$eval("#vlans tbody tr", function (rs) { return rs.map(function (r) { return r.textContent; }); });
+    ok(vrows.length >= 45, "Building 1: the VLAN table has " + vrows.length + " rows");
+    ok(vrows.filter(function (t) { return /layer 2 only/i.test(t); }).length === 5, "Building 1: the five networks kept apart aren't marked as having no gateway");
+    ok(await p.$$eval("#tenants pre.cfg", function (ps) { return ps.length === 2 && ps.every(function (e) { return /access-list INSIDE-OUT/.test(e.textContent) && /access-group OUTSIDE-IN in interface outside2/.test(e.textContent); }); }), "Building 1: the two tenants' rules aren't shown as their firewalls hold them");
+    const lk1 = await p.$('svg.net a[href="#/device/fwhas"]'); if (lk1) { await lk1.focus(); await p.keyboard.press("Enter"); await p.waitForTimeout(300); }
+    ok(/#\/device\/fwhas$/.test(p.url()), "Building 1: Enter on Harrowgate's firewall in the diagram didn't open it");
+    ok(await p.$eval("#trail", function (t) { return /Building 1/.test(t.textContent) && !/Building 2/.test(t.textContent); }), "fwhas: the trail doesn't say Building 1");
+    ok(/Building 1, the MDF/.test(await p.textContent("#about")), "fwhas: its page doesn't say it's in Building 1's MDF");
+    const pt = await p.$$("button.cmd"); const ptxt = await Promise.all(pt.map(function (b) { return b.getAttribute("data-cmd"); }));
+    const iAllow = ptxt.findIndex(function (c) { return /packet-tracer input inside .* 10\.20\.121\.20 443/.test(c || ""); }), iDrop = ptxt.findIndex(function (c) { return /packet-tracer input inside .* 10\.20\.122\.20 443/.test(c || ""); });
+    ok(iAllow >= 0 && iDrop >= 0, "fwhas: the packet-tracer suggestions aren't there");
+    if (iAllow >= 0 && iDrop >= 0) {
+      await pt[iAllow].click(); await p.waitForTimeout(100); ok(/Action: allow\s*$/.test(await termText()), "fwhas: its own data-centre network wasn't allowed");
+      await pt[iDrop].click(); await p.waitForTimeout(100); ok(/Action: drop\s+Drop-reason: \(acl-drop\)/.test(await termText()), "fwhas: another tenant's data-centre network wasn't dropped");
+    }
+    await typeCmd("configure terminal"); ok(/Read-only session/.test(await termText()), "fwhas: configure terminal wasn't refused");
+    await go("#/device/b1core1"); await typeCmd("show ip ospf neighbor");
+    ok(((await termText()).match(/FULL\//g) || []).length === 4, "b1core1: OSPF doesn't show its four neighbours");
+    ok(await p.$eval("#cfg pre", function (e) { return /ip route 0\.0\.0\.0 0\.0\.0\.0 10\.10\.255\.25 250/.test(e.textContent); }), "b1core1: the floating static isn't in its configuration");
+    for (const q of [["satkit", ["CABLE"], [], ["CABLE"]], ["corvus", ["DISH", "LAN 1", "LAN 2", "LAN 3", "LAN 4", "USB", "AC IN"], ["LAN 1"], ["DISH", "LAN 1"]]]) {
+      await go("#/device/" + q[0]);
+      await p.waitForFunction(function () { return window.__m3d && window.__m3d.frames() > 0; }, null, { timeout: 15000 }).catch(function () {});
+      const m = await p.evaluate(function () { return window.__m3d ? { ports: window.__m3d.ports().sort(), lit: window.__m3d.lit().sort(), plugged: window.__m3d.plugged().sort(), frames: window.__m3d.frames() } : null; });
+      ok(m && m.frames > 0, q[0] + ": the model never drew");
+      if (m) { ok(m.ports.join() === q[1].slice().sort().join(), q[0] + ": the model's ports are " + m.ports.join(", "));
+        ok(m.lit.join() === q[2].slice().sort().join(), q[0] + ": lit " + m.lit.join(", ") + ", not " + q[2].join(", "));
+        ok(m.plugged.join() === q[3].slice().sort().join(), q[0] + ": cabled " + m.plugged.join(", ") + ", not " + q[3].join(", ")); }
+      ok(/No command line/.test(await p.textContent("#cli")), q[0] + ": it offers a command line");
+      ok(/Building 1, the (roof|MDF)/.test(await p.textContent("#about")), q[0] + ": its page doesn't say where in Building 1 it is");
+    }
+    await go("#/building/2");
+    const c2 = await p.$$eval("#cables tbody tr", function (rs) { return rs.map(function (r) { return r.textContent; }); });
+    const b1rows = c2.filter(function (t) { return /KD-B1-/.test(t); });
+    ok(b1rows.length === 2 && b1rows.every(function (t) { return /KD-B1-CORE[12]/.test(t); }), "Building 2: its cable map has " + b1rows.length + " rows with Building 1's devices, not the two runs");
+    await go("#/"); ok(!!(await p.$('a.tile[href="#/building/1"]')), "the chair: Building 1's tile isn't a link to it");
 
     /* Easier reading stays on across panes */
     await go("#/"); await p.click("#cwpEasierBtn"); await p.waitForTimeout(150);

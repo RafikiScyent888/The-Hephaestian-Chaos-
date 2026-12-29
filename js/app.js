@@ -1,5 +1,6 @@
 /* the lab's page: one pane at a time, picked by the address after the # (so the browser's Back works and any pane can be linked to)
      #/                 the CIO's chair
+     #/building/1       Building 1's network (slice 3)
      #/building/2       Building 2's network
      #/device/<id>      one device, its command line and its model
      #/idf/<NN>         one of Building 2's closets: its switches and what's plugged into each port
@@ -8,6 +9,7 @@
      #/vulns/<id>       one finding
    A plain #name (no slash) is a place on the open pane: it scrolls there and leaves the pane as it is */
 import * as CIO from "./panes/cio.js";
+import * as B1 from "./panes/b1.js";
 import * as B2 from "./panes/b2.js";
 import * as DEV from "./panes/device.js";
 import * as IDF from "./panes/idf.js";
@@ -43,9 +45,10 @@ function show(opts) {
   let title = "The CIO’s chair", which = "cio";
   try {
     if (!p.length) { app.innerHTML = CIO.render(); crumbs([["The CIO&rsquo;s chair"]]); }
+    else if (p[0] === "building" && p[1] === "1") { app.innerHTML = B1.render(sim()); crumbs([CHAIR, ["Building 1"]]); title = "Building 1"; which = "b1"; }
     else if (p[0] === "building" && p[1] === "2") { app.innerHTML = B2.render(sim()); crumbs([CHAIR, ["Building 2"]]); title = "Building 2"; which = "b2"; }
     else if (p[0] === "building") { app.innerHTML = notYet(p[1]); crumbs([CHAIR, ["Building " + esc(p[1] || "")]]); title = "Building " + (p[1] || ""); }
-    else if (p[0] === "device" && p[1]) { const s = sim(), c = s.d[p[1]] && s.d[p[1]].closet; app.innerHTML = DEV.render(s, p[1]); DEV.mount(app, s, p[1]); crumbs([CHAIR, ["Building 2", "#/building/2"]].concat(c ? [[esc(c.name), "#/idf/" + String(c.n).padStart(2, "0")]] : [], [[esc(DEV.title(s, p[1]))]])); title = DEV.title(s, p[1]); which = "b2"; }
+    else if (p[0] === "device" && p[1]) { const s = sim(), c = s.d[p[1]] && s.d[p[1]].closet; app.innerHTML = DEV.render(s, p[1]); DEV.mount(app, s, p[1]); crumbs([CHAIR, ["Building " + DEV.buildingOf(s.d[p[1]]), "#/building/" + DEV.buildingOf(s.d[p[1]])]].concat(c ? [[esc(c.name), "#/idf/" + String(c.n).padStart(2, "0")]] : [], [[esc(DEV.title(s, p[1]))]])); title = DEV.title(s, p[1]); which = "b" + DEV.buildingOf(s.d[p[1]]); }
     else if (p[0] === "idf" && p[1]) { app.innerHTML = IDF.render(sim(), p[1]); IDF.mount(app, sim(), p[1]); crumbs([CHAIR, ["Building 2", "#/building/2"], [esc(IDF.title(p[1]))]]); title = IDF.title(p[1]); which = "b2"; }
     else if (p[0] === "soc") { app.innerHTML = SOC.render(); crumbs([CHAIR, ["Security operations"]]); title = "Security operations"; which = "soc"; }
     else if (p[0] === "vulns" && p[1]) { app.innerHTML = VUL.renderOne(p[1]); crumbs([CHAIR, ["Vulnerability register", "#/vulns"], [esc(p[1])]]); title = p[1]; which = "vulns"; }
@@ -70,7 +73,7 @@ function show(opts) {
 }
 function notYet(n) {
   return '<header class="pane-head"><div><p class="eyebrow"><a href="#/">The CIO&rsquo;s chair</a></p><h1 id="pane-title" tabindex="-1">Building ' + esc(n || "") + "</h1></div></header>" +
-    '<div class="readonly"><p><b>Not open yet.</b> The lab opens one building at a time: Building 2 first, then Building 1, then 3, then 4 (with clearance).</p><p class="cta"><a href="#/building/2">Go to Building 2</a></p></div>';
+    '<div class="readonly"><p><b>Not open yet.</b> The lab opens one building at a time: Building 2 first, then Building 1, then 3, then 4 (with clearance).</p><p class="cta"><a href="#/building/1">Go to Building 1</a></p></div>';
 }
 window.addEventListener("hashchange", function () { show(); });
 show();

@@ -2,6 +2,7 @@
 import { viewSession, viewLinux } from "../kd/b2net.js";
 import { closets, OLD, MODELS, DIST_COPPER, WIRELESS } from "../kd/b2idf.js";
 import { ROLE, deviceWord } from "./b2.js";
+import { ROLE1, SUGGEST1, TAGS1, LINES1 } from "./b1.js";
 import { portsTable } from "./idf.js";
 import { esc, section, head, pill } from "./ui.js";
 
@@ -50,23 +51,33 @@ closets().switches.forEach(function (x) {
       ["show interfaces trunk", "its fibre uplink to the distribution switch, and the VLANs it carries"], ["show spanning-tree vlan " + v, "VLAN " + v + "'s tree: the root, and its one way there (the uplink)"]])
     .concat(phone ? [["show interfaces " + phone.toLowerCase() + " switchport", "a desk's port: the computer's VLAN and the phone's voice VLAN"]] : [["show interfaces " + first, "its first port in use, in full"]]);
 });
+Object.assign(SUGGEST, SUGGEST1);   /* Building 1's (slice 3) */
 export const SUGGESTIONS = SUGGEST;
 const TAGS = { core1: ["routing", "switching", "resilience"], core2: ["routing", "switching", "resilience"], dist: ["switching", "segment"], dc1: ["routing", "archSec"], dc2: ["routing", "archSec"],
   fwedge: ["appliances", "defense", "infraSec"], fwprod: ["appliances", "segment", "infraSec"], edge: ["routing", "appliances", "access"], dcinfra: ["services", "monitor", "alerting"], ontxw: ["media"], cmhc: ["media"] };
 closets().switches.forEach(function (x) { TAGS[x.id] = OLD.indexOf(x.id) >= 0 ? ["life", "vulnsSec", "switching"] : ["switching", "install", "attacks"]; });
+Object.assign(TAGS, TAGS1);
 const LINES = {
   ontxw: "Crosswater Fiber's own box, on the wall of the MDF: single-mode fibre in from the street, a copper Ethernet port out to the edge router (its Gi0/0). The provider manages it; it has no command line for the department.",
   cmhc: "Halloway Cable's modem, bridged: coaxial cable in from a different road, Ethernet out to the edge router (its Gi0/1). Bridged means it passes the line straight through: the edge router holds the address and does the routing. The provider manages it."
 };
 
+Object.assign(LINES, LINES1);
+const roleOf = function (id) { return ROLE[id] || ROLE1[id] || ""; };
+/* which building a device is in (Building 2's carry no mark: slice 1 had only Building 2), and where in it */
+export function buildingOf(x) { return (x && x.building) || 2; }
+const placeOf = function (sim, id) { const r = sim.net.rooms[id] || ""; return /roof$/.test(r) ? "the roof" : "the MDF"; };
+/* a device with a 3D model: E4's switches, routers, firewalls and servers; Building 1's satellite kit and its router */
+export const is3dOf = function (x) { return x.kind === "mswitch" || x.kind === "brouter" || x.kind === "server" || x.kind === "dish" || (x.kind === "ont" && x.isp === "isp3"); };
 export function title(sim, id) { const x = sim.d[id]; return x ? x.label : "Not found"; }
 export function render(sim, id) {
   const x = sim.d[id];
-  if (!x) return head('<a href="#/building/2">Building 2</a>', "No such device", "") + '<p>There&rsquo;s no device by that name in Building 2.</p><p class="cta"><a href="#/building/2">Back to Building 2</a></p>';
+  if (!x) return head('<a href="#/">The CIO&rsquo;s chair</a>', "No such device", "") + '<p>There&rsquo;s no device by that name in the lab.</p><p class="cta"><a href="#/">Back to the CIO&rsquo;s chair</a></p>';
+  const bn = buildingOf(x), bl = '<a href="#/building/' + bn + '">Building ' + bn + "</a>";
   const host = x.sw && x.sw.hostname ? x.sw.hostname : x.host || "";
   const c = x.closet, mdl = x.model || x.sub, M = MODELS[mdl];
   const facts = '<dl class="facts"><dt>What it is</dt><dd>' + esc(x.label) + " (" + esc(deviceWord(x)) + ")</dd><dt>Model</dt><dd>" + esc(x.model || x.sub) + (M ? ": " + esc(M.what.charAt(0).toLowerCase() + M.what.slice(1)) : "") + "</dd>" + (host ? "<dt>Name</dt><dd class=\"mono\">" + esc(host) + "</dd>" : "") +
-    (c ? '<dt>Where</dt><dd class="lk"><span>Building 2,</span> <a href="#/idf/' + String(c.n).padStart(2, "0") + '">' + esc(c.name) + "</a>" : "<dt>Where</dt><dd>Building 2, the MDF") + "</dd><dt>Its job</dt><dd>" + esc(ROLE[id] || "") + "</dd></dl>";
+    (c ? '<dt>Where</dt><dd class="lk"><span>Building 2,</span> <a href="#/idf/' + String(c.n).padStart(2, "0") + '">' + esc(c.name) + "</a>" : "<dt>Where</dt><dd>Building " + bn + ", " + placeOf(sim, id)) + "</dd><dt>Its job</dt><dd>" + esc(roleOf(id)) + "</dd></dl>";
   const term = x.sw || x.kind === "server";
   const sug = (SUGGEST[id] || []).map(function (s, i) { return '<li><button type="button" class="cmd" data-cmd="' + esc(s[0]) + '"><span class="mono">' + esc(s[0]) + "</span></button><span class=\"why\">" + esc(s[1]) + "</span></li>"; }).join("");
   const cli = term ? '<div class="term-wrap"><div class="term" id="term" role="log" aria-live="polite" aria-label="' + esc(host) + '&rsquo;s command line output" tabindex="0"></div>' +
@@ -76,7 +87,7 @@ export function render(sim, id) {
   const model = '<div class="m3d-wrap" id="m3d" data-id="' + esc(id) + '"></div><div class="m3d-ctl" role="group" aria-label="Turn the model"><button type="button" data-v="front">Front</button><button type="button" data-v="back">Back</button>' + (x.kind === "server" ? "" : '<button type="button" data-v="ports">Ports, close up</button>') +
     '<button type="button" data-t="-30">Turn left</button><button type="button" data-t="30">Turn right</button><button type="button" data-z="0.8">Closer</button><button type="button" data-z="1.25">Further</button></div>';
   const cfg = x.sw ? '<details class="more" id="cfg"><summary>Its running configuration (<span class="mono">show running-config</span>)</summary><pre class="cfg mono" tabindex="0"></pre></details>' : "";
-  const is3d = x.kind === "mswitch" || x.kind === "brouter" || x.kind === "server";
+  const is3d = is3dOf(x);
   const KIT = { "MSW-1100": "48 ports at 10 or 100 Mb/s and two fibre slots", "MSW-2900P": "48 PoE+ ports and four SFP+ slots", "MSW-4800F": "48 SFP+ slots and four copper ports" };
   const stand = x.sw && x.sw.layout ? "The model, from a photograph of the real kind of equipment, with this switch&rsquo;s own ports (" + esc(KIT[mdl] || mdl) + "): drag it, or use the arrow keys, to turn it. A lit port has a live link, on a cable or with a device plugged in." : "";
   const rec = c ? closets().switches.find(function (r) { return r.id === id; }) : null;
@@ -90,7 +101,7 @@ export function render(sim, id) {
     '<ul class="small plain lines" id="m3d2-list"><li><span>PX-3200 <span class="mono">LAN 1</span>:</span> <span>to <span class="mono">Gi0/3</span></span></li><li><span>AC-5200 <span class="mono">LAN 1</span>:</span> <span>to <span class="mono">Gi0/4</span></span></li>' +
     "<li><span>On their displays:</span> <span>" + pi.phones + " phones registered; " + pi.aps + " access points and " + pi.clients + " clients at 10:42</span></li></ul>", ["appliances", "wireless"]) : "";
   const plugged = rec ? section("plugged", "What\u2019s plugged in", "Every port in use, as this switch reports it.", portsTable(sim, rec), ["docs", "install"]) : "";
-  return head('<a href="#/">The CIO&rsquo;s chair</a> &middot; <a href="#/building/2">Building 2</a>' + (c ? ' &middot; <a href="#/idf/' + String(c.n).padStart(2, "0") + '">' + esc(c.name) + "</a>" : ""), x.label, (host ? '<span class="mono">' + esc(host) + "</span> &middot; " : "") + esc(x.model || x.sub)) +
+  return head('<a href="#/">The CIO&rsquo;s chair</a> &middot; ' + bl + (c ? ' &middot; <a href="#/idf/' + String(c.n).padStart(2, "0") + '">' + esc(c.name) + "</a>" : ""), x.label, (host ? '<span class="mono">' + esc(host) + "</span> &middot; " : "") + esc(x.model || x.sub)) +
     '<div class="g2">' + section("about", "About it", "", facts, TAGS[id] || []) +
       (is3d ? section("physical", "Physical", stand || "The model, from photographs of the real kind of equipment: drag it, or use the arrow keys, to turn it. A lit port has a live link.", model + '<ul class="small plain" id="m3d-list"></ul>', ["media"]) : "") + "</div>" + pair + plugged +
     section("cli", term ? "Its command line" : "No command line", term ? "Signed in through Strongroom PAM, as the network team&rsquo;s account." : "", cli, []) + cfg;

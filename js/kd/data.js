@@ -96,7 +96,7 @@ export const BUSINESSES = [
     needs: "Its own line (Tallis Federal Communications) and its own firewall (FW-3150), never touching Kedalion's network. Its classified network, Cloister, is separate and off-limits.", rules: "Security clearance; CMMC and NIST SP 800-171 for its controlled unclassified side" }
 ];
 export const BUILDINGS = [
-  { n: 1, name: "Building 1", tenants: ["harrowgate", "prairiepoint"], state: "next", note: "Harrowgate's antenna half and Prairie Point's half; 45 VLANs; Corvus Orbital's satellite line as a backup." },
+  { n: 1, name: "Building 1", tenants: ["harrowgate", "prairiepoint"], state: "open", note: "Harrowgate's antenna half and Prairie Point's half, each behind its own firewall; 45 VLANs; Corvus Orbital's satellite line as a backup. Its MDF is open; its twelve closets aren't yet." },
   { n: 2, name: "Building 2", tenants: ["rivermark"], state: "open", note: "Rivermark Communications and Kedalion's data centre in the MDF; 17 VLANs; the site's internet edge." },
   { n: 3, name: "Building 3", tenants: ["coldspur", "millbrook", "pellgarrow", "lanternfish"], state: "later", note: "Four businesses in four spaces." },
   { n: 4, name: "Building 4", tenants: ["osa"], state: "later", note: "The government tenant: its own line and firewall, entered with clearance." }

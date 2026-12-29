@@ -18,8 +18,9 @@ const CHECKS = {
       assert.ok(row && / Active  local /.test(row), "VLAN " + v.id + ": " + lead + " active: " + row);
     }
   },
-  "OSPF: each core has both data-centre switches as neighbours": function (sim) {
-    for (const c of ["core1", "core2"]) assert.equal((out(sim, c, "show ip ospf neighbor").match(/FULL\//g) || []).length, 2, c);
+  "OSPF: each core has both data-centre switches as neighbours (and, since slice 3, Building 1's core of its number)": function (sim) {
+    for (const c of ["core1", "core2"]) { const o = out(sim, c, "show ip ospf neighbor"); assert.equal((o.match(/FULL\//g) || []).length, 3, c);
+      for (const p of ["7", "8", "26"]) assert.match(o, new RegExp("FULL/\\S+\\s+\\S+\\s+[\\d.]+\\s+GigabitEthernet0/" + p + "$", "m"), c + " on gi0/" + p); }
   },
   "production VLANs never reach the cores": function (sim) {
     for (const c of ["core1", "core2"]) { const o = out(sim, c, "show vlan brief"); for (const v of PROD) assert.ok(!new RegExp("^" + v.id + " ", "m").test(o), c + " has VLAN " + v.id); }
@@ -63,7 +64,7 @@ const typed = function (sim, id, lines) { const x = sim.d[id], S = session(x.sw)
   ["configure terminal"].concat(lines, ["end"]).forEach(function (l) { const r = exec(S, l); (r.out || []).forEach(function (o) { if (/^% ?(Invalid|Incomplete|Ambiguous)|^ERROR/.test(o)) throw new Error("plant line refused: " + l + " -> " + o); }); }); sim.relink({}); };
 const PLANTS = [
   ["core 1 loses its priority on VLAN 40", "each core leads its half of the gateways", function (s) { typed(s, "core1", ["interface vlan 40", "no standby 40 priority"]); typed(s, "core2", ["interface vlan 40", "standby 40 priority 120", "standby 40 preempt"]); }],
-  ["data-centre switch 1's uplink left passive", "OSPF: each core has both data-centre switches as neighbours", function (s) { typed(s, "dc1", ["router ospf 1", "passive-interface gi0/23"]); }],
+  ["data-centre switch 1's uplink left passive", "OSPF: each core has both data-centre switches as neighbours (and, since slice 3, Building 1's core of its number)", function (s) { typed(s, "dc1", ["router ospf 1", "passive-interface gi0/23"]); }],
   ["VLAN 30 allowed onto the core bundle", "production VLANs never reach the cores", function (s) { typed(s, "core1", ["vlan 30", "exit", "interface range gi0/21 - 22", "switchport trunk allowed vlan add 30"]); }],
   ["ICMP inspection taken off the edge firewall", "every switch's clock comes from the infrastructure server", function (s) { typed(s, "fwedge", ["policy-map global_policy", "class inspection_default", "no inspect icmp"]); }],
   ["the translation taken off the edge router", "everyone gets out, translated onto Kedalion's block", function (s) { typed(s, "edge", ["no ip nat inside source list 1 pool " + EDGE.pool + " overload"]); }],

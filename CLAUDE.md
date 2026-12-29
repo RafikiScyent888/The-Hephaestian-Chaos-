@@ -27,8 +27,10 @@ A static site (no build step; GitHub Pages serves `main`).
 ### Routes in `js/app.js`
 
 - `#/`: the CIO's chair (`js/panes/cio.js`).
+- `#/building/1`: Building 1's MDF (`b1.js`).
 - `#/building/2`: Building 2 (`b2.js`).
-- `#/device/<id>`: one device (`device.js`), the 41 closet switches among them (`i07s1` is IDF-07's switch 1).
+- `#/device/<id>`: one device (`device.js`), the 41 closet switches among them (`i07s1` is IDF-07's switch 1), and Building 1's 15
+  (`b1core1`, `fwhas`, `satkit`...). A device's trail, nav mark and "Where" come from its own building (`x.building`, default 2).
 - `#/idf/<NN>`: one of Building 2's closets, its switches and every port in use (`idf.js`).
 - `#/soc`: security operations (`soc.js`).
 - `#/vulns`: the register, with filters `?status=&sev=&b=&cls=&q=&n=` (`vulns.js`).
@@ -114,6 +116,46 @@ without a cable of their own (`attached`: link up, the MAC table, LLDP, PoE, por
 answered by such a device when the path to its VLAN works (a Windows desk computer doesn't answer), the port-security total, each
 switch's own serial number, and a firewall rule's `log` kept as typed.
 
+### Slice 3: Building 1's MDF (29 December 2026)
+
+The owner: "keep building. Push through the night" (objectives read again that day, unchanged, 75 of 75 items:
+`verify/objectives-2026-12-28.md` still holds). Read-only, like slices 1 and 2. `js/kd/b1net.js` builds it (imported by `b2net.js`, so
+`makeB2Sim()` is the whole site, about 190 ms); `js/panes/b1.js` is its pane. Building 1's twelve closets are slice 4.
+
+The design choices made here (change any with the owner's word):
+- **Two tenants, each behind its own firewall.** Harrowgate Aerial Systems (the antenna half) has 10.10.96.0/19, VLANs 96 to 113;
+  Prairie Point Systems (the satellite half) has 10.10.128.0/19, VLANs 128 to 145. Kedalion's own 9 VLANs in Building 1 (10
+  management, 50 to 54 cameras and doors, 62 IT, 70 voice, 80 guest) are on the cores. 45 in all, as the owner's notes said.
+  Each tenant's two switches (MSW-3900X, `hasw1`/`hasw2`, `ppsw1`/`ppsw2`) hold only its own VLANs and are its gateways, even VLANs
+  led by switch 1 (HSRP), each with a routed link to its firewall (FW-2110, `fwhas`, `fwpps`), which has a routed link to each core.
+  Prairie Point's four test bays (134 to 137) and its burn-in room (139) are layer 2 only: no gateway anywhere.
+- **The tenants' rules.** In (OUTSIDE-IN, on both outsides): only Strongroom PAM (10.20.110.40) by SSH and the NMS (10.20.110.30) by
+  ping reach the tenant's management network; everything else denied and logged. Out (INSIDE-OUT, on both insides): the tenant's own
+  links' time and logs to kd-infra-01; from its own block only, its own data-centre network (Harrowgate 10.20.121.0/24, Prairie Point
+  10.20.122.0/24) and the shared services (DNS 10.20.110.11 and .12, DHCP 10.20.110.15 through its switches' relay, time); then
+  anything else in 10.0.0.0/8 denied and logged (the other half, every other tenant's servers, Building 2's networks, Kedalion's own);
+  then the internet; any other source denied (no spoofing). First drafted with only the other half and the other data-centre networks
+  denied, which let a Harrowgate desk reach Rivermark's finance network and Building 2's switches: found before going live.
+- **The way out.** OSPF area 0 everywhere, the firewalls included. Each Building 1 core has a single-mode run (OS2, 1000BASE-LX at
+  each end) to Building 2's core of its number on Gi0/26: north duct 380 m, south duct 415 m, 10.10.255.0/30 and .4/30. Building 1
+  learns its default from Building 2 (O*E2) and goes out through Building 2's edge, translated onto Kedalion's block; Building 2's edge
+  firewall routes 10.10.0.0/16 back, its edge router translates it, kd-infra-01 serves it time.
+- **The satellite backup.** Corvus Orbital's OT-450 on the roof, its router in bypass mode, a BR-4200 edge router (`satedge`) holding
+  the provider's shared address (100.79.208.14, from 100.64.0.0/10, RFC 6598) and translating, behind it a satellite firewall
+  (`fwsat`) to both cores. Each core has a floating static default to `fwsat` at distance 250: in the table only when OSPF's default
+  is gone, so only with both fibre runs down. Nothing gets in over it (the provider's address is shared): `fwsat` lets in only the
+  edge router's time and logs.
+- **The distribution switch** (MSW-4800F, `b1dist`, layer 2): Te0/43 to 46 the tenant switches (each trunk only its tenant's VLANs),
+  Te0/47 and 48 the cores (Kedalion's VLANs); every other slot parked and shut, kept for the closets.
+- Hostnames KD-B1-CORE1, -CORE2, -DIST, -HAS-SW1/2, -PPS-SW1/2, -FW-HAS, -FW-PPS, -FW-SAT, -SAT-EDGE. Every clock on kd-infra-01.
+- Building 2's pane gained the two runs (its routed links and cable map) and a sentence on how Building 1 gets out.
+
+The engine gained nothing for this slice. Its firewall's `packet-tracer` (already in E4) is suggested on each tenant firewall, so a
+student can trace a desk to its own data-centre network (allowed) and to another tenant's (dropped).
+
+The register's Building 1 camera count (140 cameras on 4 NVRs) is not yet the owner's 273 on 6: it is reconciled in slice 4, when the
+closets and their cameras are placed. Until then no page quotes Building 1's camera count.
+
 ### 3D models
 
 - `js/kd/view3d.js` draws E4's models (`assets/models/`) with three.js (`assets/three`, MIT).
@@ -182,8 +224,9 @@ switch's own serial number, and a firewall rule's `log` kept as typed.
   - The viewer gained `swap` (another model in the same view, the old one's buffers freed), `model()`, `plugged()` (the ports with a
     plug in them, or wires a model marks) and `roles()` (every light with a role, on or off); a model may set its own views
     (`userData.views`, a direction or `{dir, at, dist}`), and a tall model backs off until it fits.
-- `assets/models/kd-b1.js`: Building 1's gear, from the owner's photographs of 29 December 2026 (also in the private repo), built
-  ahead of Building 1, so no page shows them yet (`verify/gear.mjs` draws each):
+- `assets/models/kd-b1.js`: Building 1's gear, from the owner's photographs of 29 December 2026 (also in the private repo).
+  Since slice 3 the OT-450 (`#/device/satkit`, its coax cabled; it has no lights) and its router (`#/device/corvus`, DISH and LAN 1 cabled,
+  LAN 1 lit) are on their pages; the rest wait for Building 1's closets and roof (`verify/gear.mjs` draws each):
   - OT-200 and OT-450 (`satelliteKit`): Corvus Orbital's white flat-panel antennas, CORVUS ORBITAL and the model on the face, the
     cable out of a gland at the foot (`port:CABLE`); the OT-200 on its folding tripod and tilt knob, the OT-450 larger on a tilt
     bracket, pedestal and base plate. The photo prints OT-100 on the smaller one; this one OT-200.
@@ -220,7 +263,12 @@ Without those settings the engine behaves exactly as E4's.
 `bash verify/all.sh` runs every check. It needs Node, Playwright and Chromium, and runs one browser check at a time. Each check was
 shown to fail on a planted fault first.
 
-- `node --test tests/*.test.js` (94 tests)
+- `node --test tests/*.test.js` (129 tests)
+  - Building 1 (`tests/b1net.test.js`): 12 rules asked of the running devices (every line taken; the 45 VLANs each only where it
+    belongs; the trunks; each pair leading its half, no gateway on the five layer 2 networks; OSPF neighbours, Building 2's cores
+    included; the routes; the fibre runs single-mode and LX; the tenants' firewalls by `packet-tracer`, both outsides, a spoofed
+    source, Building 2's networks and the shared services; every clock; the way out through Building 2, then the satellite translated onto its shared address only with both runs cut;
+    nothing in over the satellite; SSH only, the satellite edge router only from PAM); 23 plants.
   - Building 2's network: 11 rules, 12 plants.
   - The closets (`tests/b2idf.test.js`): 14 rules asked of the running switches (the register's 41 switches and their models, every
     uplink up at 1 Gb/s, each trunk's VLANs, production VLANs only where they belong, the old switches' open finding and the new
@@ -253,7 +301,14 @@ shown to fail on a planted fault first.
     class, B2-NVR-1 and CHG-1191, OSDP), Turn right turning it; IDF-07's bullet and turret, B2-NVR-7 with no retirement, the PTZ-680s
     said to have no model; no recorder offered on IDF-09.
   - Between panes the drive clears the model handles (`window.__m3d`, `__m3d2`, `__m3d3`), since a change of hash keeps the document.
-  - 27 plants (five for the closets' security gear: the section gone, the picker's swap dead, the recorder's wrong LAN lit, a reader
+  - Building 1: the diagram opens every device, the VLAN table marks the five layer 2 networks, both tenants' rules shown as their
+    firewalls hold them, Enter on a firewall's box opens it with Building 1 in the trail and its "Where", its packet-tracer suggestions
+    allow its own data-centre network and drop another tenant's, core 1's four OSPF neighbours and its floating static, the satellite
+    kit's and router's models with exactly their ports, lights and cables, Building 2's cable map with only the two runs of Building 1's,
+    the chair's tile.
+  - 36 plants (nine for Building 1: its route gone, its diagram's boxes dead, a device's trail saying Building 2, its nav mark, a tenant's
+    rules not shown, the satellite kit's model gone, its router dark, Building 1's cables in Building 2's map, a device's building
+    always 2; five for the closets' security gear: the section gone, the picker's swap dead, the recorder's wrong LAN lit, a reader
     left off the controller, the PTZ camera uncabled); before them 22, each changing one served file (eight for the models: plugged-in ports unlit, a model missing, a port lit off by one, a
     production closet's model gone, the rack pair gone, the phone system's wrong port lit, the pair's buttons dead, the phone's PC port
     unlit); also, on every pane and the not-found ones, no link in running text set against

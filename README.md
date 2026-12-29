@@ -9,7 +9,7 @@ eight outside tenants across four buildings. Students learn it from the CIO's ch
 Live at **https://rafikiscyent888.github.io/The-Hephaestian-Chaos-/**. The repository keeps its hyphens because GitHub needs them;
 the site never shows them.
 
-## What's here (slices 1 and 2)
+## What's here (slices 1 to 3)
 
 - **The CIO's chair** (`hq.html#/`). The department as it runs today, read-only: the risk register, the vulnerability burn-down,
   service levels, changes waiting on the CIO, the people, the tenants, the costs, the lines in and the software.
@@ -19,6 +19,9 @@ the site never shows them.
   - its running configuration;
   - a 3D model, from photographs of the real kind of equipment, every port with a live link lit (the distribution switch's page also
     has the phone system and the wireless controller racked beside it).
+- **Building 1** (`#/building/1`). Its MDF: Harrowgate Aerial Systems and Prairie Point Systems, each behind its own firewall, 45
+  VLANs, two single-mode fibre runs to Building 2, and Corvus Orbital's satellite line as the backup way out (a 3D antenna and router).
+  Each tenant's firewall can trace a packet, so a student sees its own data-centre network allowed and another tenant's dropped.
 - **The closets** (`#/idf/01` to `#/idf/12`). Each IDF's switches, its fibre runs back to the MDF, and every port in use: desks,
   phones, cameras, access points, printers, door controllers, and on the floor the line controllers and operator panels (a 3D
   controller and panel on each production closet's page, a 3D desk phone on the office closets with desk phones). Each closet's
@@ -28,7 +31,7 @@ the site never shows them.
 - **The vulnerability register** (`#/vulns`). 3,047 findings since the first full scan, each with a CVSS 3.1 vector and its score
   worked out by the specification's formula. It can be filtered by status, severity, building, kind of asset or words.
 
-Buildings 1, 3 and 4 come in later slices.
+Building 1's closets, and Buildings 3 and 4, come in later slices.
 
 ## Running it
 

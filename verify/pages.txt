@@ -2,6 +2,14 @@ about.html
 hq.html#/
 hq.html#/building/2
 hq.html#/building/1
+hq.html#/device/b1core1
+hq.html#/device/b1dist
+hq.html#/device/fwhas
+hq.html#/device/ppsw1
+hq.html#/device/fwsat
+hq.html#/device/satedge
+hq.html#/device/corvus
+hq.html#/device/satkit
 hq.html#/device/core1
 hq.html#/device/dist
 hq.html#/device/dc1

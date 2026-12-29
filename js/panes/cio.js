@@ -62,7 +62,7 @@ export function render() {
       kpi("Risks above appetite", above + " of " + RISKS.length, "each with a treatment", "#risks") +
       kpi("Changes waiting on you", CHANGES.length, "the change board&rsquo;s queue", "#changes") +
     "</div>" +
-    section("buildings", "The site, building by building", "Open a building to go down through its network. Building 2 is open first.", '<div class="tiles">' + blds + "</div>", ["topo", "docs"]) +
+    section("buildings", "The site, building by building", "Open a building to go down through its network. Building 2 opened first, then Building 1&rsquo;s MDF; Buildings 3 and 4 come later.", '<div class="tiles">' + blds + "</div>", ["topo", "docs"]) +
     section("risks", "Risk register", "Inherent risk is before any control; residual is what&rsquo;s left with the controls in place. A key risk indicator is the number that warns the risk is growing.", risks, ["risk", "gov", "controls"]) +
     section("burn", "Vulnerabilities this year", n(TOTAL) + " found since the first full scan on Monday " + "5 January 2026" + ", most of them on the equipment the site was bought with. Risk-accepted findings aren&rsquo;t counted as open.", chart() + '<a class="go" href="#/vulns">Open the vulnerability register</a>', ["vmReport", "mitigate"]) +
     section("service", "Service levels", "What each business was promised, and what it got.", slas, ["docs", "socReport"]) +

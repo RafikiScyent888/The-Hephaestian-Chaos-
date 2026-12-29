@@ -18,6 +18,7 @@ import * as SV from "../net/svc.js";
 import { Sim, swPort } from "../net/sim.js";
 import { lxStart, lxPrompt, lxExec } from "../net/linux.js";
 import { MODELS, CLOSETS, GEAR, closets, closetLines, attachedOf, distAttached, bindingsOf, allowedOf, DIST_COPPER } from "./b2idf.js";
+import { buildB1, UPLINKS, B1_IDS } from "./b1net.js";
 
 export const B2 = { b: 20, domain: "kedalion.internal", mask: "255.255.255.0", M30: "255.255.255.252" };
 /* the 17 VLANs that carry traffic, as the owner listed them: switches and routers; servers and printers; production wired and wireless;
@@ -116,6 +117,9 @@ function core(n) {
   lines.push("interface range gi0/21 - 22", "channel-group 1 mode active", "exit");
   lines.push.apply(lines, trunk("gi0/25", allowed, DESC.dist));
   mine.forEach(function (l) { const a = l.a === id; lines.push.apply(lines, routedPort(a ? l.ap : l.bp, DESC[a ? l.b : l.a], a ? l.ia : l.ib)); });
+  /* slice 3: the single-mode fibre run to Building 1's core switch of the same number, routed, in SFP2 (gi0/26) */
+  const b1 = UPLINKS.find(function (u) { return u.a === id; });
+  lines.push.apply(lines, routedPort(b1.ap, n === 1 ? "KD-B1-CORE1" : "KD-B1-CORE2", b1.ia));
   /* every routed VLAN's gateway: .1 shared by standby, this switch's own address .2 or .3 */
   ROUTED.forEach(function (v) {
     lines.push("interface vlan " + v.id, "description " + v.name, "ip address " + ip(v.id, me) + " " + B2.mask, "standby " + v.id + " ip " + ip(v.id, 1));
@@ -128,9 +132,9 @@ function core(n) {
   lines.push("ip route 0.0.0.0 0.0.0.0 " + toFw.ia);
   PROD.forEach(function (v) { lines.push("ip route " + net24(v.id) + " " + B2.mask + " " + toProd.ib); });
   lines.push("router ospf 1", "router-id " + lk(240 + n), "passive-interface default");
-  ["7", "8"].forEach(function (p) { lines.push("no passive-interface gi0/" + p); });
-  lines.push("network 10." + B2.b + ".0.0 0.0.255.255 area 0", "default-information originate", "exit");
-  const used = [6, 7, 8, 21, 22, 23, 25];
+  ["7", "8", "26"].forEach(function (p) { lines.push("no passive-interface gi0/" + p); });
+  lines.push("network 10." + B2.b + ".0.0 0.0.255.255 area 0", "network " + b1.net + " 0.0.0.3 area 0", "default-information originate", "exit");
+  const used = [6, 7, 8, 21, 22, 23, 25, 26];
   lines.push.apply(lines, park(spareOf(used)));
   return run(sw, lines);
 }
@@ -209,8 +213,8 @@ function edgeRouter() {
     "interface " + X.port, "description " + X.name.toUpperCase().replace(/ /g, "-"), "ip address " + X.ours + " " + X.mask, "ip nat outside", "no shutdown", "exit",
     "interface " + H.port, "description " + H.name.toUpperCase().replace(/ /g, "-"), "ip address " + H.ours + " " + H.mask, "ip nat outside", "no shutdown", "exit",
     "interface " + EDGE.inside.port, "description FW-EDGE", "ip address " + EDGE.inside.ours + " " + B2.M30, "ip nat inside", "no shutdown", "exit",
-    "access-list 1 permit 10." + B2.b + ".0.0 0.0.255.255",
-    "ip route " + K.net + " " + K.mask + " Null0", "ip route 10." + B2.b + ".0.0 255.255.0.0 " + EDGE.inside.fw,
+    "access-list 1 permit 10." + B2.b + ".0.0 0.0.255.255", "access-list 1 permit 10.10.0.0 0.0.255.255",
+    "ip route " + K.net + " " + K.mask + " Null0", "ip route 10." + B2.b + ".0.0 255.255.0.0 " + EDGE.inside.fw, "ip route 10.10.0.0 255.255.0.0 " + EDGE.inside.fw,
     "ip nat pool " + EDGE.pool + " " + K.first + " " + K.last + " netmask " + K.mask, "ip nat inside source list 1 pool " + EDGE.pool + " overload",
     "router bgp " + EDGE.as, "neighbor " + X.peer + " remote-as " + X.as, "neighbor " + H.peer + " remote-as " + H.as, "network " + K.net + " mask " + K.mask, "neighbor " + X.peer + " weight " + EDGE.weight, "exit",
     "ntp server " + SERVICES.ntp, "logging host " + SERVICES.syslog, "end", "copy running-config startup-config", ""]);
@@ -220,7 +224,7 @@ function edgeRouter() {
 /* the infrastructure server, set up as the department runs it: chrony from the public pool, serving every Kedalion network; rsyslog taking
    UDP 514 */
 function infraServer() {
-  const chrony = SV.CHRONY_DEFAULT.replace(/\n# Allow NTP client access from local network\.\n#allow[^\n]*/, "") + "\n# Kedalion: serve time to every network on the site\nallow 10." + B2.b + ".0.0/16\n";
+  const chrony = SV.CHRONY_DEFAULT.replace(/\n# Allow NTP client access from local network\.\n#allow[^\n]*/, "") + "\n# Kedalion: serve time to every network on the site\nallow 10." + B2.b + ".0.0/16\nallow 10.10.0.0/16\n";
   const rsys = SV.RSYSLOG_DEFAULT.replace('#module(load="imudp")', 'module(load="imudp")').replace('#input(type="imudp" port="514")', 'input(type="imudp" port="514")');
   const since = { day: "Dec 21", hms: "06:02:11", s: 6 * 3600 + 2 * 60 + 11 - 7 * 86400 }   /* a week before the chair's 10:42:07 on 28 December */, at = "Dec 21 06:01";
   const mac = "3c:ec:ef:20:6e:01";
@@ -241,7 +245,8 @@ export function makeB2() {
     { port: "GigabitEthernet0/0", desc: "KD-B2-EDGE", name: "outside", sec: 0, ip: EDGE.inside.fw, mask: B2.M30 },
     { port: "GigabitEthernet0/1", desc: "KD-B2-CORE1", name: "inside", sec: 100, ip: e1.ia, mask: B2.M30 },
     { port: "GigabitEthernet0/2", desc: "KD-B2-CORE2", name: "inside2", sec: 100, ip: e2.ia, mask: B2.M30 }
-  ], ["outside 0.0.0.0 0.0.0.0 " + EDGE.inside.ours, "inside 10.20.0.0 255.255.0.0 " + e1.ib, "inside2 10.20.0.0 255.255.0.0 " + e2.ib + " 2"],
+  ], ["outside 0.0.0.0 0.0.0.0 " + EDGE.inside.ours, "inside 10.20.0.0 255.255.0.0 " + e1.ib, "inside2 10.20.0.0 255.255.0.0 " + e2.ib + " 2",
+    "inside 10.10.0.0 255.255.0.0 " + e1.ib, "inside2 10.10.0.0 255.255.0.0 " + e2.ib + " 2"],   /* Building 1 (slice 3), through the same cores */
   /* the one conversation the outside may start: the edge router's time and logs, to the infrastructure server and nowhere else */
   ["access-list OUTSIDE-IN extended permit udp host " + EDGE.inside.ours + " host " + INFRA.ip + " eq ntp", "access-list OUTSIDE-IN extended permit udp host " + EDGE.inside.ours + " host " + INFRA.ip + " eq syslog",
     "access-group OUTSIDE-IN in interface outside"]);
@@ -282,9 +287,15 @@ export function makeB2() {
   cables.push(cab("c-xw", "ontxw", "ETH", "edge", "Gi0/0"), cab("c-hc", "cmhc", "ETH", "edge", "Gi0/1"), cab("c-edge-fw", "edge", "Gi0/2", "fwedge", "Gi0/0"), cab("c-infra", INFRA.id, "eno1", "dc1", INFRA.port));
   const rooms = {}, roomNames = { mdf: "MDF (Building 2)" }; Object.keys(devices).forEach(function (id) { const x = devices[id]; rooms[id] = x.closet ? "idf" + String(x.closet).padStart(2, "0") : "mdf"; });
   CLOSETS.forEach(function (c) { roomNames["idf" + String(c.n).padStart(2, "0")] = c.name + " (Building 2)"; });
+  /* slice 3: Building 1's MDF, typed the same way, with Building 2's own helpers */
+  const B1N = buildB1({ lock: lock, services: services, vlanLines: vlanLines, trunk: trunk, park: park, routedPort: routedPort, run: run, typed: typed, swMac: swMac, SECRET: SECRET });
+  devices.core1.sfp.SFP2 = devices.core2.sfp.SFP2 = "1000BASE-LX";
+  Object.keys(B1N.devices).forEach(function (id) { const x = devices[id] = B1N.devices[id]; if (!x.sw) return; x.sw.uptimeFixed = x.fw ? "43 days 4 hours" : "6 weeks, 1 day, 4 hours, 40 minutes";
+    if (x.kind === "mswitch") x.sw.serial = "KDN2622B" + String(5000 + ((B1_IDS.indexOf(id) * 7919) % 4000)).padStart(4, "0"); });
+  cables.push.apply(cables, B1N.cables); Object.assign(rooms, B1N.rooms); Object.assign(roomNames, B1N.roomNames);
   const prov = function (P) { return { name: P.name, up: true, outage: false, gw: P.peer, core: P.core, peer: P.peer, cust: P.ours, mask: P.mask, dns: [],
     bgp: { as: P.as, peer: P.peer, rid: P.core, cust: P.ours, custAs: EDGE.as } }; };
-  return { seed: 2, site: "chaos-b2", isp: prov(EDGE.xw), isp2: prov(EDGE.hc),
+  return { seed: 2, site: "chaos-b2", isp: prov(EDGE.xw), isp2: prov(EDGE.hc), isp3: B1N.isp3,
     date: { day: "Dec 28", dow: "Mon", year: "2026" }, setupAt: "Dec 21 06:01", portPaths: true, devices: devices, cables: cables, neighbours: [], ports: {}, rooms: rooms, roomNames: roomNames, extra: { build: true } };
 }
 
