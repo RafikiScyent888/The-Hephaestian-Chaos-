@@ -29,6 +29,9 @@ export function modelFor(x, up) {
 export function has3d(x) { return x.kind === "mswitch" || x.kind === "brouter" || x.kind === "server"; }
 /* a production line's controller and operator panel, side by side (the closet's page) */
 export function lineModel(line) { return KD.lineKit({ line: line, plc: { lit: true }, hmi: { lit: true } }); }
+/* a desk phone, its screen the phone's own (o: ext, name, ip, lan, pc); the phone system and the wireless controller in the MDF's rack */
+export function phoneModel(o) { return KD.deskPhone(o); }
+export function mdfPairModel(o) { return KD.voiceWireless(o); }
 
 export function mount(holder, x, up, made) {
   const canvas = document.createElement("canvas"); canvas.className = "m3d"; canvas.tabIndex = 0;

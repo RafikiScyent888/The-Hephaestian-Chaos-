@@ -1,6 +1,6 @@
 /* one device: what it is, its own read-only command line, its running configuration and its 3D model */
 import { viewSession, viewLinux } from "../kd/b2net.js";
-import { closets, OLD, MODELS } from "../kd/b2idf.js";
+import { closets, OLD, MODELS, DIST_COPPER, WIRELESS } from "../kd/b2idf.js";
 import { ROLE, deviceWord } from "./b2.js";
 import { portsTable } from "./idf.js";
 import { esc, section, head, pill } from "./ui.js";
@@ -11,6 +11,12 @@ const CORE = [["show standby brief", "which core answers for each VLAN's gateway
   ["show spanning-tree vlan 10", "spanning tree for one VLAN: who the root is, and each port's role"], ["show interfaces trunk", "the trunks and the VLANs each carries"],
   ["show vlan brief", "every VLAN on this switch and its access ports"], ["show interfaces status", "every port: connected or not, its VLAN, speed and duplex, the module in a fibre slot"],
   ["show ntp associations", "where its clock comes from (* is the server it's locked to)"], ["show lldp neighbors", "the devices on the other end of its cables"], ["ping 8.8.8.8", "whether it reaches the internet"]];
+/* the distribution switch's two copper neighbours in the MDF's rack: the phone system on Gi0/3, the wireless controller on Gi0/4 */
+const PBX = DIST_COPPER["Gi0/3"], WLC = DIST_COPPER["Gi0/4"];
+const pairInfo = function () {
+  const sum = closets(), all = [].concat.apply([], sum.switches.map(function (r) { return Object.keys(r.ports).map(function (k) { return r.ports[k]; }); }));
+  return { aps: all.filter(function (p) { return p.kind === "ap"; }).length, phones: sum.phones, clients: Object.keys(WIRELESS).reduce(function (a, k) { return a + WIRELESS[k]; }, 0) };
+};
 const SUGGEST = {
   core1: CORE, core2: CORE,
   dist: [["show interfaces trunk", "the trunks to the two cores and to the 41 closet switches, and the VLANs each carries"], ["show interfaces status", "every port: the fibre runs at 1 Gb/s, the production firewall, the phone system and the wireless controller on copper"],
@@ -74,10 +80,19 @@ export function render(sim, id) {
   const KIT = { "MSW-1100": "48 ports at 10 or 100 Mb/s and two fibre slots", "MSW-2900P": "48 PoE+ ports and four SFP+ slots", "MSW-4800F": "48 SFP+ slots and four copper ports" };
   const stand = x.sw && x.sw.layout ? "The model, from a photograph of the real kind of equipment, with this switch&rsquo;s own ports (" + esc(KIT[mdl] || mdl) + "): drag it, or use the arrow keys, to turn it. A lit port has a live link, on a cable or with a device plugged in." : "";
   const rec = c ? closets().switches.find(function (r) { return r.id === id; }) : null;
+  const pi = id === "dist" ? pairInfo() : null;
+  const pair = pi ? section("pair", "Beside it in the rack", "", '<p class="prose1">Plugged into its two other copper ports, from photographs of the real kind of equipment: the phone system, <span class="mono">' + esc(PBX.name) + "</span> (PX-3200, " +
+    '<span class="mono">' + esc(PBX.ip) + "</span>), on <span class=\"mono\">Gi0/3</span> in VLAN " + PBX.vlan + ", the voice VLAN, with the building&rsquo;s " + pi.phones + " desk phones registered to it; and the wireless controller, <span class=\"mono\">" + esc(WLC.name) + "</span> (AC-5200, " +
+    '<span class="mono">' + esc(WLC.ip) + "</span>), on <span class=\"mono\">Gi0/4</span>, a trunk carrying VLANs " + WLC.trunk.join(", ") + ". Its " + pi.aps + " access points tunnel their traffic to it (CAPWAP), so the wireless networks never cross a closet&rsquo;s trunk. " +
+    "The phone system&rsquo;s FXO ports (for lines from a phone company) and FXS ports (for analogue phones or a fax) have nothing plugged in. Drag them, or use the arrow keys, to turn them. A lit port has a live link.</p>" +
+    '<div class="m3d-wrap" id="m3d2"></div><div class="m3d-ctl" role="group" aria-label="Turn the phone system and the wireless controller"><button type="button" data-v="front">Front</button><button type="button" data-v="back">Back</button><button type="button" data-v="ports">Ports, close up</button>' +
+    '<button type="button" data-t="-30">Turn left</button><button type="button" data-t="30">Turn right</button><button type="button" data-z="0.8">Closer</button><button type="button" data-z="1.25">Further</button></div>' +
+    '<ul class="small plain lines" id="m3d2-list"><li><span>PX-3200 <span class="mono">LAN 1</span>:</span> <span>to <span class="mono">Gi0/3</span></span></li><li><span>AC-5200 <span class="mono">LAN 1</span>:</span> <span>to <span class="mono">Gi0/4</span></span></li>' +
+    "<li><span>On their displays:</span> <span>" + pi.phones + " phones registered; " + pi.aps + " access points and " + pi.clients + " clients at 10:42</span></li></ul>", ["appliances", "wireless"]) : "";
   const plugged = rec ? section("plugged", "What\u2019s plugged in", "Every port in use, as this switch reports it.", portsTable(sim, rec), ["docs", "install"]) : "";
   return head('<a href="#/">The CIO&rsquo;s chair</a> &middot; <a href="#/building/2">Building 2</a>' + (c ? ' &middot; <a href="#/idf/' + String(c.n).padStart(2, "0") + '">' + esc(c.name) + "</a>" : ""), x.label, (host ? '<span class="mono">' + esc(host) + "</span> &middot; " : "") + esc(x.model || x.sub)) +
     '<div class="g2">' + section("about", "About it", "", facts, TAGS[id] || []) +
-      (is3d ? section("physical", "Physical", stand || "The model, from photographs of the real kind of equipment: drag it, or use the arrow keys, to turn it. A lit port has a live link.", model + '<ul class="small plain" id="m3d-list"></ul>', ["media"]) : "") + "</div>" + plugged +
+      (is3d ? section("physical", "Physical", stand || "The model, from photographs of the real kind of equipment: drag it, or use the arrow keys, to turn it. A lit port has a live link.", model + '<ul class="small plain" id="m3d-list"></ul>', ["media"]) : "") + "</div>" + pair + plugged +
     section("cli", term ? "Its command line" : "No command line", term ? "Signed in through Strongroom PAM, as the network team&rsquo;s account." : "", cli, []) + cfg;
 }
 
@@ -115,8 +130,23 @@ export function mount(root, sim, id) {
       (att ? "<li><b>Plus " + att + " ports with a device plugged in</b>" + (x.closet ? ": the table below lists each." : ": the phone system and the wireless controller.") + "</li>" : "");
     import("../kd/view3d.js").then(function (M) {
       const v = M.mount(holder, x, live); if (!v) return;
-      root.querySelectorAll(".m3d-ctl button").forEach(function (b) { b.addEventListener("click", function () { if (b.dataset.v) v.look(b.dataset.v); else if (b.dataset.t) v.turn(+b.dataset.t); else v.zoom(+b.dataset.z); }); });
+      controls(holder, v);
       window.__m3d = v;
     }).catch(function (e) { holder.insertAdjacentHTML("beforeend", '<p class="note">The 3D model didn&rsquo;t load (' + esc(e.message) + ").</p>"); });
   }
+  const h2 = root.querySelector("#m3d2");
+  if (h2) {
+    const pi = pairInfo();
+    import("../kd/view3d.js").then(function (M) {
+      const v = M.mount(h2, { label: "the phone system and the wireless controller", model: "PX-3200 and AC-5200" }, new Set(), M.mdfPairModel({
+        px: { live: new Set(["LAN 1"]), name: PBX.name, ip: PBX.ip, phones: pi.phones }, ac: { live: new Set(["LAN 1"]), name: WLC.name, ip: WLC.ip, aps: pi.aps, clients: pi.clients } })); if (!v) return;
+      controls(h2, v);
+      window.__m3d2 = v;
+    }).catch(function (e) { h2.insertAdjacentHTML("beforeend", '<p class="note">The 3D model didn&rsquo;t load (' + esc(e.message) + ").</p>"); });
+  }
+}
+/* a model's buttons are the group just after its holder */
+function controls(holder, v) {
+  const g = holder.nextElementSibling; if (!g) return;
+  g.querySelectorAll("button").forEach(function (b) { b.addEventListener("click", function () { if (b.dataset.v) v.look(b.dataset.v); else if (b.dataset.t) v.turn(+b.dataset.t); else v.zoom(+b.dataset.z); }); });
 }

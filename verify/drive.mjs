@@ -33,7 +33,12 @@ const PLANTS = {
   "kd-model-missing": ["js/kd/view3d.js", "if (make) return make(", "if (false) return make("],
   "wrong-port-lit": ["assets/models/kd-gear.js", 'const name = "Gi0/" + pp[0], lit = has(live, name)', 'const name = "Gi0/" + pp[0], lit = has(live, "Gi0/" + (pp[0] + 1))'],
   "line-model-gone": ["js/app.js", "IDF.mount(app, sim(), p[1]);", ""],
-  "asset-unlinked": ["js/panes/vulns.js", "const w = f.building === 2 ? whereIs(f.asset) : null;", "const w = null;"]
+  "asset-unlinked": ["js/panes/vulns.js", "const w = f.building === 2 ? whereIs(f.asset) : null;", "const w = null;"],
+  /* the models from the owner's second photographs (29 December 2026) */
+  "pair-model-gone": ["js/panes/device.js", 'const h2 = root.querySelector("#m3d2");', "const h2 = null;"],
+  "pair-wrong-port": ["js/panes/device.js", 'px: { live: new Set(["LAN 1"])', 'px: { live: new Set(["LAN 2"])'],
+  "pair-buttons-dead": ["js/panes/device.js", "controls(h2, v);", ""],
+  "phone-pc-unlit": ["js/panes/idf.js", "lan: true, pc: true }", "lan: true, pc: false }"]
 };
 const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".mjs": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".png": "image/png", ".woff2": "font/woff2", ".json": "application/json", ".ico": "image/x-icon" };
 function serve(plant) {
@@ -56,7 +61,8 @@ async function drive(plantName) {
   const p = await B.newPage({ viewport: { width: 1280, height: 900 } });
   const errs = []; p.on("pageerror", function (e) { errs.push(e.message); }); p.on("requestfailed", function (r) { errs.push("failed " + r.url()); });
   p.on("response", function (r) { if (r.status() >= 400) errs.push(r.status() + " " + r.url()); });
-  const go = async function (h) { await p.goto(base + "hq.html" + h, { waitUntil: "load" }); await p.waitForTimeout(250); };
+  /* a change of hash keeps the document, so the last pane's model handles are cleared first: a check never reads a stale model */
+  const go = async function (h) { await p.evaluate(function () { window.__m3d = null; window.__m3d2 = null; }).catch(function () {}); await p.goto(base + "hq.html" + h, { waitUntil: "load" }); await p.waitForTimeout(250); };
   const termText = function () { return p.$eval("#term", function (t) { return t.textContent; }); };
   const typeCmd = async function (c) { await p.fill("#term-line", c); await p.press("#term-line", "Enter"); await p.waitForTimeout(60); };
   /* a laid-out switch's model: it has the switch's own ports (fam1 to famN and the extra ones), and its lit ports are exactly the ones
@@ -185,7 +191,33 @@ async function drive(plantName) {
     await modelLit("i07s1", "Fa0/", 48, ["Gi0/1", "Gi0/2"], ["Gi0/1"]);
     await go("#/device/dist");
     await modelLit("dist", "Te0/", 48, ["Gi0/1", "Gi0/2", "Gi0/3", "Gi0/4"], Array.from({ length: 41 }, function (_, i) { return "Te0/" + (i + 1); }).concat(["Te0/47", "Te0/48", "Gi0/1", "Gi0/2", "Gi0/3", "Gi0/4"]));
+    /* beside it in the rack: the phone system and the wireless controller, each with its own ports, only their uplinks lit */
+    await p.waitForFunction(function () { return window.__m3d2 && window.__m3d2.frames() > 0; }, null, { timeout: 15000 }).catch(function () {});
+    const pr = await p.evaluate(function () { return window.__m3d2 && document.querySelector("#pair #m3d2 canvas") ? { ports: window.__m3d2.ports(), lit: window.__m3d2.lit(), frames: window.__m3d2.frames() } : null; });
+    ok(pr && pr.frames > 0, "dist: the phone system and wireless controller never drew");
+    if (pr) {
+      const want = ["PX-3200 WAN", "PX-3200 LAN 1", "PX-3200 LAN 2", "PX-3200 OPT", "PX-3200 CONSOLE"].concat([1, 2, 3, 4].map(function (k) { return "PX-3200 FXO " + k; }), [1, 2, 3, 4].map(function (k) { return "PX-3200 FXS " + k; }),
+        [1, 2, 3, 4, 5, 6, 7, 8].map(function (k) { return "AC-5200 LAN " + k; }), [9, 10, 11, 12].map(function (k) { return "AC-5200 SFP+ " + k; }), ["AC-5200 CONSOLE"]);
+      const miss = want.filter(function (q) { return pr.ports.indexOf(q) < 0; });
+      ok(!miss.length, "dist: the phone system and controller lack their ports " + miss.slice(0, 6).join(", "));
+      ok(pr.lit.slice().sort().join(",") === "AC-5200 LAN 1,PX-3200 LAN 1", "dist: only the phone system's and controller's uplinks should be lit (" + pr.lit.join(",") + ")");
+    }
+    const pairText = await p.textContent("#pair").catch(function () { return ""; });
+    ok(/B2-PX3200/.test(pairText) && /KD-B2-WLC/.test(pairText) && /Gi0\/3/.test(pairText) && /Gi0\/4/.test(pairText) && /190 desk phones/.test(pairText) && /48 access points/.test(pairText), "dist: Beside it in the rack doesn't say what each is, where it plugs in, and what it serves");
+    const pf0 = await p.evaluate(function () { return window.__m3d2 ? window.__m3d2.frames() : -1; });
+    await p.click('#pair .m3d-ctl button[data-t="30"]').catch(function () {}); await p.waitForTimeout(400);
+    ok(await p.evaluate(function () { return window.__m3d2 ? window.__m3d2.frames() : -1; }) > pf0, "dist: the phone system's Turn right didn't turn its model");
+    /* an office closet with desk phones: one of its phones, on a switch that powers it, its LAN and PC ports lit */
+    await go("#/idf/07");
+    await p.waitForFunction(function () { return window.__m3d && window.__m3d.frames() > 0; }, null, { timeout: 15000 }).catch(function () {});
+    const ph = await p.evaluate(function () { return window.__m3d && document.querySelector("#phone #m3d canvas") ? { ports: window.__m3d.ports().sort().join(","), lit: window.__m3d.lit().sort().join(",") } : null; });
+    ok(ph && ph.ports === "DC 5V,HANDSET,LAN,PC", "IDF-07: the desk phone's model didn't draw with its four ports (" + (ph && ph.ports) + ")");
+    ok(ph && ph.lit === "LAN,PC", "IDF-07: the desk phone's LAN and PC ports should be lit (" + (ph && ph.lit) + ")");
+    const phText = await p.textContent("#phone").catch(function () { return ""; });
+    ok(/KD210-X\d{4}/.test(phText) && /VLAN 70, the voice VLAN/.test(phText) && /untagged, for VLAN 60/.test(phText) && /switch 2/.test(phText) && /power adapter/.test(phText), "IDF-07: A desk phone doesn't explain the voice VLAN, its switch and the old switch's adapters");
+    await go("#/idf/10"); ok(!(await p.$("#phone")), "IDF-10: a desk phone shown where the desks use softphones");
     await go("#/idf/01");
+    ok(!(await p.$("#phone")), "IDF-01: a desk phone shown on a production closet");
     await p.waitForFunction(function () { return window.__m3d && window.__m3d.frames() > 0; }, null, { timeout: 15000 }).catch(function () {});
     ok(await p.evaluate(function () { return window.__m3d && document.querySelector("#line #m3d canvas") ? window.__m3d.frames() : -1; }) > 0, "IDF-01: the line's controller and panel never drew");
     const kit = await p.evaluate(function () { return window.__m3d && window.__m3d.lit ? window.__m3d.lit().sort().join(",") : ""; });

@@ -133,7 +133,28 @@ switch's own serial number, and a firewall rule's `log` kept as typed.
     Rivermark's line building telecommunications boards, station by station, at the lab's "now".
   - Brand names and logos are left off; serial numbers and MAC addresses are covered. A production closet's page shows a controller
     and a panel side by side (`lineKit`).
-- Photographs still needed: the MDF racks and IDF cabinets, the UPS and PDUs, and the console server (slice 1).
+- From the owner's second photographs, the same day (also in the private repo):
+  - PX-3200 (`phoneSystem`): the photo's 1U appliance: lights, the two-line display, USB, the DB9 console, WAN, LAN and OPT, four FXO
+    ports over a red strip and four FXS over a green one, each group under its printed bracket. The photo reads PX-2200; this one
+    PX-3200, its display the lab's (B2-PX3200, its address, the phones registered). The photo's FXO and FXS ports look like network
+    jacks; here they are RJ11, the analogue phone jack. Nothing is plugged into them.
+  - AC-5200 (`wirelessController`): as photographed (six lights, the three-line display and its buttons, the RJ45 console, USB 3,
+    RESET, LAN 1 to 8, four SFP+ slots). The photo heads the slots "SFP+ 1-4" over the numbers 9 to 12; here they are 9 to 12
+    throughout. Its display: KD-B2-WLC, the access points tunnelled to it, the clients at 10:42, its address.
+  - The distribution switch's page shows both racked one over the other (`voiceWireless`), each on its LAN 1 to the switch's Gi0/3
+    and Gi0/4, those the only ports lit; the controller's cord jogs to the blank stretch of the phone system's front so neither hides
+    the other's ports.
+  - KD-210 (`deskPhone`): as photographed (the handset in its cradle on a coiled cord, the screen, four line keys and lights, four soft
+    keys, the keypad, the arrow keys round OK, MUTE, HEADSET, TRANSFER, HOLD, VOLUME, the stand). Its screen is the lab's phone: its
+    extension, its name, its address, the lab's "now". The back isn't in the photo: LAN, PC, the handset's jack and a 5 V jack, either
+    side of the stand so all four show. An office closet with desk phones (IDF-07 to IDF-09) shows its first phone on a switch that
+    powers it, its LAN and PC ports lit, with how the voice VLAN carries it and the computer behind it.
+  - LB-4100 (`loadBalancer`): as photographed (APPLICATION DELIVERY CONTROLLER / LOAD BALANCER, its lights, display and four buttons,
+    MGMT and CONSOLE, USB 3, RESET, the vent band, LAN/WAN 1 to 8, the 10G SFP+ slots 9 to 12 marked UPLINK 1-4); the photo's
+    display reads LB-4190, this one LB-4100. Built and kept for the web tier: nothing in the lab shows it yet.
+- Photographs still needed: the MDF racks and IDF cabinets, the UPS and PDUs, and the console server (slice 1); Building 1's gear
+  (the satellite kits, the drone link antennas, a ground control station, a 5G router, outdoor cameras, an NVR, video storage, a door
+  controller and badge reader).
 
 ## The engine (`js/net/`)
 
@@ -174,9 +195,14 @@ shown to fail on a planted fault first.
   - the closets: the diagram's two closet boxes, the closets' table, a closet's switches and ports, a closet switch's command line,
     power, an MSW-1100 refusing `show power inline`, a finding linked to its switch;
   - the models: the MSW-2900P, MSW-1100 and MSW-4800F each have their own ports, and the ports lit are exactly the live ones (cables up
-    and devices plugged in); a production closet's controller and panel draw, their Ethernet ports lit, the line's gear listed by port.
-  - 18 plants, each changing one served file (four for the models: plugged-in ports unlit, a model missing, a port lit off by one, a
-    production closet's model gone); also, on every pane and the not-found ones, no link in running text set against
+    and devices plugged in); a production closet's controller and panel draw, their Ethernet ports lit, the line's gear listed by port;
+    beside the distribution switch, the phone system and the wireless controller draw with their own ports, only their uplinks lit, their
+    words naming each, its port and what it serves, and their own Turn buttons turning them; IDF-07's desk phone draws with its four
+    ports, LAN and PC lit, its words on the voice VLAN; no desk phone on IDF-10 (softphones) or a production closet.
+  - Between panes the drive clears the model handles (`window.__m3d`, `__m3d2`), since a change of hash keeps the document.
+  - 22 plants, each changing one served file (eight for the models: plugged-in ports unlit, a model missing, a port lit off by one, a
+    production closet's model gone, the rack pair gone, the phone system's wrong port lit, the pair's buttons dead, the phone's PC port
+    unlit); also, on every pane and the not-found ones, no link in running text set against
     punctuation.
 - The program's page checkers, the same as the sim repos'. They were changed here to keep a pane's `#` in the address (the sim repos
   encode it):

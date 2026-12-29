@@ -13,7 +13,7 @@
    ("port:Gi0/7") whose link light the viewer reads back (view3d.js).
    ===================================================================== */
 import * as THREE from "three";
-import { COL, mat, rbox, box, cyl, at, named, text, COVERED, led, ledPipe, rj45Jack, screw, usbA, usbC, db9, iecInlet, fanGrille } from "./parts.js";
+import { COL, mat, rbox, box, cyl, at, named, text, COVERED, led, ledPipe, rj45Jack, rj11Jack, screw, usbA, usbC, db9, iecInlet, fanGrille, dcJack, pinhole, button } from "./parts.js";
 import { rj45Plug, plugInto, cableFrom } from "./cables.js";
 import { perforated, printLines, label, paintedSteel, rubber, plastic } from "./surface.js";
 import { slotHole, sfpCage, sfpModule } from "./office-gear.js";
@@ -354,4 +354,229 @@ export function lineKit(o = {}) {
   const p = lineController(Object.assign({}, o.plc || {})), h = operatorPanel(Object.assign({ line: o.line }, o.hmi || {}));
   at(p, -150, 0, 0); at(h, 150, 0, 12); both.add(p); both.add(h);
   return named(g, "device:Line " + (o.line || 1) + " controller and panel", { type: "line-kit", w: 600, h: 200, d: 80 });
+}
+
+/* =====================================================================
+   From the owner's second set of photographs, 29 December 2026: the
+   phone system (PX-3200) with a desk phone (KD-210), the wireless LAN
+   controller (AC-5200) and the load balancer (LB-4100). Same rules: the
+   lab's names and addresses on the print, brands left off, serials covered.
+   ===================================================================== */
+/* a small backlit character display, the lab's own words on it */
+function lcd(lines, w, h) {
+  const g = new THREE.Group();
+  g.add(at(rbox(w + 3, h + 3, 0.8, 0.6, mat(0x111214, { rough: 0.6 })), 0, 0, 0.1));
+  g.add(at(text(lines.join("\n"), w, h, { screen: true, bg: "#9fc4d8", color: "#0d2230", weight: "600", font: "IBM Plex Mono, Consolas, monospace", align: "left" }), 0, 0, 0.6));
+  return g;
+}
+/* a group's bracket over its ports, as printed on the photographed fronts: a line, its word in a gap in the middle, the ends
+   ticking down. y is the line's height; the word sits on it */
+function bracket(front, cx, y, w, word, inkFn) {
+  const m = mat(0xcfd3d8, { rough: 0.6 }), gap = word.length * 1.5 + 4, side = (w - gap) / 2;
+  [-1, 1].forEach(function (sd) {
+    front.add(at(box(side, 0.35, 0.05, m), cx + sd * (gap / 2 + side / 2), y, 0.06));
+    front.add(at(box(0.35, 2.2, 0.05, m), cx + sd * w / 2, y - 1.1, 0.06));
+  });
+  front.add(at(inkFn(word, gap, 2.3, { weight: "700" }), cx, y, 0.06));
+}
+/* a light with its word to its right */
+function lit(front, x, y, word, color, on, inkFn) {
+  const l = led(color, on, 0.8); l.userData.role = word; front.add(at(l, x, y, 0.4));
+  front.add(at(inkFn(word, 12, 2.0, { align: "left" }), x + 7.4, y, 0.05));
+}
+
+/* ------------------------------------------------ the phone system */
+/* PX-3200, 1U, as photographed: the lights, the two-line display, USB and the DB9 console, WAN, two LAN and OPT, then four FXO
+   ports (lines from a provider) over a red strip and four FXS ports (analogue phones and fax) over a green one. The photo reads
+   PX-2200 IP PBX APPLIANCE; this is the lab's PX-3200, its display the lab's name and address. o.live: the ports with a link
+   (the lab's: LAN 1, to the distribution switch's Gi0/3); o.prefix names its ports apart in a rack of two */
+export function phoneSystem(o = {}) {
+  const g = new THREE.Group(), W = 440, H = 44, D = 250, Y0 = 1.4, live = o.live || new Set(), pre = o.prefix || "";
+  const body = paintedSteel(0x313439, { rough: 0.5 }), face = paintedSteel(0x292c30, { rough: 0.52 }), lid = paintedSteel(0x383b40, { rough: 0.46 });
+  const front = chassis(g, W, H, D, Y0, body, face, lid), F = 0.05;
+  const put = function (s, w, h, x, y, oo) { front.add(at(light(s, w, h, oo), x, y, F)); };
+  put("PX-3200  IP PHONE SYSTEM", 64, 2.6, -168, 40.4, { align: "left", weight: "700" });
+  [["PWR", 34.4, true], ["RUN", 29.6, true], ["NET", 24.8, true], ["ALM", 20, false]].forEach(function (r) { lit(front, -212, r[1], r[0], r[0] === "ALM" ? COL.ledRed : COL.ledGreen, r[2], light); });
+  const d = lcd([o.name || "B2-PX3200", (o.ip || "10.20.70.10") + "  " + (o.phones || 190) + " PHONES"], 40, 9); at(d, -168, 23, 0.4); front.add(d);
+  const u = usbA("USB", false); u.rotation.z = Math.PI / 2; at(u, -134, 22, 0.2); front.add(u); put("USB", 8, 2.2, -134, 33.4, { weight: "600" });
+  const con = db9(pre + "CONSOLE"); at(con, -110, 22, 0.2); front.add(con); put("CONSOLE", 18, 2.2, -110, 32.6, { weight: "600" });
+  const jacks = [["WAN", -76], ["LAN 1", -60], ["LAN 2", -44], ["OPT", -28]];
+  jacks.forEach(function (q) {
+    const name = pre + q[0], on = has(live, q[0]), j = rj45Jack({ name: name, metal: true, on: [on, on], actColor: COL.ledGreen }); at(j, q[1], 21, 0.8); front.add(j);
+    if (on) cord(g, j, q[1], Y0, D, 0);
+  });
+  put("WAN", 12, 2.3, -76, 32.6, { weight: "700" }); put("LAN", 12, 2.3, -52, 32.6, { weight: "700" }); put("OPT", 12, 2.3, -28, 32.6, { weight: "700" });
+  /* FXO and FXS: RJ11 ports in their groups, the group's name over a bracket, its colour strip under */
+  [["FXO", 40, 0x9b1b1b], ["FXS", 122, 0x1c6b37]].forEach(function (grp) {
+    for (let k = 0; k < 4; k++) { const x = grp[1] + k * 15, j = rj11Jack({ name: pre + grp[0] + " " + (k + 1) }); at(j, x, 21, 0.6); front.add(j); front.add(at(box(12, 2.2, 0.4, mat(grp[2], { rough: 0.5 })), x, 12.4, 0.25)); }
+    bracket(front, grp[1] + 22.5, 31.4, 58, grp[0] + " 1-4", light);
+  });
+  sideVents(g, W, H, D, Y0, 0x2f3237);
+  rear(g, D, Y0, "IP PHONE SYSTEM", "PX-3200", "100-240V~ 50/60Hz 1A", 1, light, "#eceae4");
+  return named(g, "device:Phone system", { type: "pbx", model: "PX-3200", w: W + 42.6, h: H + Y0, d: D });
+}
+
+/* ------------------------------------------------ the wireless LAN controller */
+/* AC-5200, 1U, as photographed: six lights (PWR, ACT, SYS, WLAN, ALM, CAPWAP), the three-line display and its two buttons, the RJ45
+   console, a USB 3 port, RESET, LAN 1 to 8 in two blocks of four, four SFP+ slots. The photo heads the slots "SFP+ 1-4" over the
+   numbers 9 to 12; here they are SFP+ 9 to 12 throughout. Its display is the lab's: its name, the access points that tunnel to it, the
+   clients at 10:42, its address. o.live: the lab's LAN 1, a trunk to the distribution switch's Gi0/4 */
+export function wirelessController(o = {}) {
+  const g = new THREE.Group(), W = 440, H = 44, D = 300, Y0 = 1.4, live = o.live || new Set(), pre = o.prefix || "";
+  const body = paintedSteel(0x313439, { rough: 0.5 }), face = paintedSteel(0x292c30, { rough: 0.52 }), lid = paintedSteel(0x383b40, { rough: 0.46 });
+  const front = chassis(g, W, H, D, Y0, body, face, lid), F = 0.05;
+  const put = function (s, w, h, x, y, oo) { front.add(at(light(s, w, h, oo), x, y, F)); };
+  put("AC-5200  WIRELESS LAN CONTROLLER", 92, 2.8, -150, 40.2, { align: "left", weight: "700" });
+  [["PWR", -213, 32, true], ["ACT", -196, 32, true], ["SYS", -213, 26.4, true], ["WLAN", -196, 26.4, true], ["ALM", -213, 20.8, false], ["CAPWAP", -196, 20.8, true]].forEach(function (r) {
+    lit(front, r[1], r[2], r[0], r[0] === "ALM" ? COL.ledRed : COL.ledGreen, r[3], light);
+  });
+  const d = lcd([o.name || "KD-B2-WLC", "APS: " + (o.aps || 48) + "  CLIENTS: " + (o.clients || 259), "IP " + (o.ip || "10.20.10.60")], 44, 12); at(d, -140, 24, 0.4); front.add(d);
+  [28.6, 19.4].forEach(function (y, i) { const b = button("display " + (i ? "down" : "up"), 6, 6, 0x1d1f22); at(b, -110, y, 0.2); front.add(b); put(i ? "▼" : "▲", 4, 3, -104.5, y, { weight: "700" }); });
+  const con = rj45Jack({ name: pre + "CONSOLE", metal: true, leds: false }); at(con, -84, 22, 0.8); front.add(con); put("CONSOLE", 16, 2.2, -84, 32.6, { weight: "600" });
+  const u = usbA("USB", true); u.rotation.z = Math.PI / 2; at(u, -66, 22, 0.2); front.add(u);
+  const rs = pinhole("RESET"); at(rs, -56, 18, 0.2); front.add(rs); put("RESET", 10, 2.0, -56, 13, { weight: "600" });
+  for (let k = 0; k < 8; k++) {
+    const x = -36 + k * 15.8 + Math.floor(k / 4) * 4, name = "LAN " + (k + 1), on = has(live, name), j = rj45Jack({ name: pre + name, metal: true, on: [on, on], actColor: COL.ledGreen });
+    at(j, x, 21, 0.8); front.add(j);
+    if (on && !o.drop) cord(g, j, x, Y0, D, 0);
+    /* racked over the phone system (o.drop: how far below its base the bench is), its cord jogs to the blank stretch of the
+       phone system's front, between OPT and the FXO ports, and drops there, so neither unit's ports are hidden */
+    else if (on) { const pl = plugInto(j, rj45Plug({ standard: "T568B", boot: CORD, jacket: CORD })); cableFrom(g, pl, [[x + 4, Y0 + 2, D / 2 + 30], [6, Y0 - 12, D / 2 + 38], [6, 20 - o.drop, D / 2 + 46], [10, 3.05 - o.drop, D / 2 + 120], [14, 3.05 - o.drop, D / 2 + 250]], { straight: 14 }); }
+  }
+  bracket(front, 21.3, 32, 132, "LAN 1-8", light);
+  for (let k = 0; k < 4; k++) {
+    const x = 116 + k * 17, name = "SFP+ " + (9 + k), cg = sfpCage(pre + name, { on: [false, false] }); at(cg, x, 19, 0.1); front.add(cg);
+    put(String(9 + k), 6, 2.3, x, 31.4, { weight: "600" });
+  }
+  bracket(front, 141.5, 35.4, 70, "SFP+ 9-12", light);
+  sideVents(g, W, H, D, Y0, 0x2f3237);
+  rear(g, D, Y0, "WIRELESS LAN CONTROLLER", "AC-5200", "100-240V~ 50/60Hz 2A", 2, light, "#eceae4");
+  return named(g, "device:Wireless LAN controller", { type: "wlc", model: "AC-5200", w: W + 42.6, h: H + Y0, d: D });
+}
+
+/* ------------------------------------------------ the load balancer */
+/* LB-4100, 1U, as photographed: the print APPLICATION DELIVERY CONTROLLER / LOAD BALANCER, six lights (PWR, HB, SYS, ACT, ALM, FAN),
+   the three-line display and its four buttons, MGMT and CONSOLE, USB 3, RESET, the vent band, LAN/WAN 1 to 8, the four 10G SFP+
+   slots 9 to 12 marked UPLINK 1-4. The photo's display reads LB-4190; this one reads LB-4100. Kept for the web tier: nothing in the lab
+   uses it yet. o.live: ports with a link; o.lines: its display */
+export function loadBalancer(o = {}) {
+  const g = new THREE.Group(), W = 440, H = 44, D = 420, Y0 = 1.4, live = o.live || new Set();
+  const body = paintedSteel(0x2e3135, { rough: 0.5 }), face = paintedSteel(0x26292d, { rough: 0.52 }), lid = paintedSteel(0x34373b, { rough: 0.46 });
+  const front = chassis(g, W, H, D, Y0, body, face, lid), F = 0.05;
+  const put = function (s, w, h, x, y, oo) { front.add(at(light(s, w, h, oo), x, y, F)); };
+  put("LB-4100  APPLICATION DELIVERY CONTROLLER / LOAD BALANCER", 132, 2.6, -150, 40.4, { align: "left", weight: "700" });
+  [["PWR", -213, 32, COL.ledGreen, true], ["HB", -196, 32, COL.ledGreen, true], ["SYS", -213, 26.4, COL.ledGreen, true], ["ACT", -196, 26.4, COL.ledGreen, true], ["ALM", -213, 20.8, COL.ledRed, false], ["FAN", -196, 20.8, COL.ledGreen, true]].forEach(function (r) {
+    lit(front, r[1], r[2], r[0], r[3], r[4], light);
+  });
+  const d = lcd(o.lines || ["LB-4100 // ACTIVE", "HA: OK  CPU: 12%", "THRUPUT: 4.2 Gbps"], 44, 12); at(d, -140, 24, 0.4); front.add(d);
+  [["▲", -112, 30], ["≡", -112, 23], ["▶", -104, 23], ["▼", -112, 16]].forEach(function (b) { const k = button("display " + b[0], 5, 5, 0x1d1f22); at(k, b[1], b[2], 0.2); front.add(k); });
+  [["MGMT", -86], ["CONSOLE", -68]].forEach(function (q) { const on = has(live, q[0]), j = rj45Jack({ name: q[0], metal: true, on: [on, on], leds: q[0] === "MGMT" }); at(j, q[1], 21, 0.8); front.add(j); put(q[0], 16, 2.2, q[1], 32.6, { weight: "600" }); });
+  const u = usbA("USB", true); u.rotation.z = Math.PI / 2; at(u, -52, 22, 0.2); front.add(u);
+  const rs = pinhole("RESET"); at(rs, -43, 17, 0.2); front.add(rs); put("RESET", 10, 2.0, -43, 12, { weight: "600" });
+  const vent = perforated(240, 3, { pitch: 2.2, d: 1.2, shape: "slot", material: paintedSteel(0x1b1d20) }); at(vent, 64, 39.4, F); front.add(vent);
+  for (let k = 0; k < 8; k++) {
+    const x = -24 + k * 15.8, name = "LAN/WAN " + (k + 1), on = has(live, name), j = rj45Jack({ name: name, metal: true, on: [on, on], actColor: COL.ledGreen });
+    at(j, x, 20, 0.8); front.add(j); if (on) cord(g, j, x, Y0, D, 0);
+  }
+  bracket(front, 31.3, 31, 130, "LAN / WAN 1-8", light);
+  for (let k = 0; k < 4; k++) {
+    const x = 128 + k * 17, name = "SFP+ " + (9 + k), on = has(live, name), cg = sfpCage(name, { on: [on, on] }); at(cg, x, 21, 0.1); front.add(cg);
+  }
+  put("10G SFP+ 9-12", 28, 2.2, 153.5, 31.6, { weight: "700" }); put("UPLINK 1-4", 24, 2.2, 153.5, 9.2, { weight: "700" });
+  sideVents(g, W, H, D, Y0, 0x2c2f33);
+  rear(g, D, Y0, "APPLICATION DELIVERY CONTROLLER", "LB-4100", "100-240V~ 50/60Hz 4A x2", 3, light, "#eceae4");
+  return named(g, "device:Load balancer", { type: "load-balancer", model: "LB-4100", w: W + 42.6, h: H + Y0, d: D });
+}
+
+/* ------------------------------------------------ the phone system and the controller in the MDF's rack */
+/* stacked as they sit in the rack beside the distribution switch, each one's link lit: o.px and o.ac, each { live, name, ip, ... } */
+export function voiceWireless(o = {}) {
+  const g = new THREE.Group(), both = new THREE.Group(); g.add(both);
+  const px = phoneSystem(Object.assign({ prefix: "PX-3200 " }, o.px || {})), ac = wirelessController(Object.assign({ prefix: "AC-5200 ", drop: 44.45 + 2 }, o.ac || {}));
+  at(px, 0, 0, 0); at(ac, 0, 44.45 + 2, -25); both.add(px); both.add(ac);
+  return named(g, "device:Phone system and wireless controller", { type: "rack-pair", w: 483, h: 92, d: 300 });
+}
+
+/* ------------------------------------------------ the desk phone */
+/* KD-210, as photographed: the dark body on its stand, the handset on the left in its cradle on a coiled cord, the backlit screen,
+   four line keys with their lights, four soft keys, the keypad, the arrow keys round OK, MUTE, HEADSET, TRANSFER, HOLD and VOLUME, KD-210
+   under the screen. The screen is the lab's phone: its extension, its own name, the time at the lab's "now". The back (not in the photo):
+   LAN to the switch, PC to the computer behind it (the voice VLAN: the phone tags its own calls and passes the computer's traffic
+   untagged), the handset's jack, a 5 V power jack for a switch without PoE. o.ext, o.name, o.ip; o.lan, o.pc: a link on each */
+function phoneScreen(o) {
+  const c = document.createElement("canvas"); c.width = 1100; c.height = 560;
+  const x = c.getContext("2d"), F = "Arial, Helvetica, sans-serif";
+  const T = function (s, px, py, size, color, weight, align) { x.fillStyle = color; x.font = (weight || "700") + " " + size + "px " + F; x.textAlign = align || "left"; x.textBaseline = "middle"; x.fillText(s, px, py); };
+  x.fillStyle = "#c3d3dd"; x.fillRect(0, 0, 1100, 560);
+  x.fillStyle = "#13222d"; x.fillRect(0, 0, 1100, 84);
+  T("Mon 28 Dec   10:42", 30, 42, 40, "#ffffff", "600"); T("REGISTERED", 1070, 42, 38, "#ffffff", "700", "right");
+  T("EXT " + (o.ext || "4031"), 40, 200, 110, "#0d1b24");
+  T(o.name || "KD210-X4031", 44, 312, 46, "#0d1b24", "600");
+  T(o.ip || "10.20.70.50", 44, 372, 40, "#0d1b24", "600");
+  x.fillStyle = "#13222d"; x.fillRect(0, 456, 1100, 104);
+  ["Redial", "Directory", "History", "Menu"].forEach(function (s, i) { T(s, 137 + i * 275, 508, 40, "#ffffff", "700", "center"); if (i) { x.fillStyle = "#6f8796"; x.fillRect(i * 275, 470, 3, 76); } });
+  const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8; return tex;
+}
+export function deskPhone(o = {}) {
+  const g = new THREE.Group(), kit = new THREE.Group(); g.add(kit);
+  const W = 222, L = 196, T = 28, tilt = -0.72, black = plastic(0x1f2124, { rough: 0.55 }), keyM = plastic(0x2c2f33, { rough: 0.5 });
+  /* the body, a slab leaning back on its stand; its face is the slab's +z, y running up the face from its bottom edge */
+  const slab = new THREE.Group(); slab.rotation.x = tilt; slab.position.set(0, T * Math.sin(-tilt) + 2, 60); kit.add(slab);
+  slab.add(at(rbox(W, L, T, 8, black), 0, L / 2, -T / 2));
+  slab.add(at(rbox(W - 6, L - 6, 0.8, 6, plastic(0x26282c, { rough: 0.45 })), 0, L / 2, 0.3));
+  const P = function (s, w, h, px, py, oo) { slab.add(at(text(s, w, h, Object.assign({ color: "#d9dde1", weight: "600" }, oo || {})), px, py, 1.6)); };
+  /* the cradle and the handset on the left */
+  slab.add(at(rbox(64, L - 16, 6, 6, plastic(0x18191b, { rough: 0.5 })), -W / 2 + 38, L / 2, 2.6));
+  const hs = new THREE.Group(); at(hs, -W / 2 + 38, L / 2 + 2, 16); slab.add(hs);
+  hs.add(at(rbox(44, 120, 24, 11, black), 0, 0, 0));
+  hs.add(at(rbox(52, 46, 30, 14, black), 0, 66, 2)); hs.add(at(rbox(52, 44, 30, 14, black), 0, -66, 2));   /* the earpiece and the mouthpiece */
+  /* the screen, its four line keys and lights to its left, the soft keys under it */
+  const scr = new THREE.Mesh(new THREE.PlaneGeometry(104, 53), new THREE.MeshBasicMaterial({ map: phoneScreen(o), toneMapped: false }));
+  scr.name = "screen"; at(scr, 42, 160, 1.4); slab.add(scr);
+  slab.add(at(rbox(110, 59, 1.4, 2, mat(0x0c0d0e, { rough: 0.3 })), 42, 160, 0.6));
+  for (let k = 0; k < 4; k++) { const y = 180 - k * 12; slab.add(at(rbox(12, 7, 2.4, 1.5, keyM), -22, y, 1.4)); const l = led(COL.ledGreen, k === 0, 0.9); l.userData.role = "line " + (k + 1); slab.add(at(l, -32, y, 1.8)); }
+  for (let k = 0; k < 4; k++) slab.add(at(rbox(20, 6, 2.4, 2.5, keyM), 4 + k * 26, 125, 1.4));
+  P("KD-210", 22, 4.6, 86, 112, { weight: "700" });
+  /* the keypad */
+  const keys = [["1", ""], ["2", "ABC"], ["3", "DEF"], ["4", "GHI"], ["5", "JKL"], ["6", "MNO"], ["7", "PQRS"], ["8", "TUV"], ["9", "WXYZ"], ["*", ""], ["0", ""], ["#", ""]];
+  keys.forEach(function (k, i) {
+    const px = -16 + (i % 3) * 30, py = 98 - Math.floor(i / 3) * 21;
+    slab.add(at(rbox(25, 14, 3, 4, keyM), px, py, 1.6));
+    slab.add(at(text(k[0] + (k[1] ? " " + k[1] : ""), 22, 8, { color: "#eef0f2", weight: "700" }), px, py, 3.2));
+  });
+  /* the arrow keys round OK, then the function keys */
+  slab.add(at(cyl(15, 2.6, keyM, 32), 84, 88, 1.6, Math.PI / 2)); slab.add(at(cyl(7, 3.4, plastic(0x3a3d42), 24), 84, 88, 2, Math.PI / 2));
+  slab.add(at(text("OK", 9, 5, { color: "#eef0f2", weight: "700" }), 84, 88, 3.8));
+  [["MUTE", 70, 58], ["HEADSET", 94, 58], ["TRANSFER", 70, 40], ["HOLD", 94, 40]].forEach(function (f) { slab.add(at(rbox(22, 11, 2.6, 3, keyM), f[1], f[2], 1.4)); P(f[0], 20, 3.4, f[1], f[2] - 9, { color: "#c9ced3" }); });
+  slab.add(at(rbox(46, 9, 2.6, 4.5, keyM), 82, 20, 1.4)); slab.add(at(text("−   VOLUME   +", 42, 5, { color: "#eef0f2", weight: "700" }), 82, 20, 3));
+  const mw = led(COL.ledRed, false, 1.4); mw.userData.role = "message"; slab.add(at(mw, W / 2 - 14, L - 10, 1.6));
+  /* the base under the front edge, as real desk phones have */
+  kit.add(at(rbox(W - 10, 19, 18, 4, black), 0, 9.5, 49));
+  /* the back, seen from behind (its x runs the other way to the face's): LAN and PC on the face's right, where the cords leave,
+     the handset's jack and the 5 V jack on its left, by the handset; the stand between them, so all four show */
+  const back = new THREE.Group(); back.name = "panel:Rear"; at(back, 0, 0, -T - 0.02, 0, BACK, 0); slab.add(back);
+  const lanJ = rj45Jack({ name: "LAN", metal: true, on: [!!o.lan, !!o.lan], actColor: COL.ledGreen }), pcJ = rj45Jack({ name: "PC", metal: true, on: [!!o.pc, !!o.pc], actColor: COL.ledGreen });
+  at(lanJ, -90, 22, 0); at(pcJ, -68, 22, 0); back.add(lanJ); back.add(pcJ);
+  const hj = rj11Jack({ name: "HANDSET" }); hj.scale.set(0.8, 0.8, 1); at(hj, 90, 22, 0); back.add(hj);
+  const dc = dcJack("DC 5V"); at(dc, 68, 22, 0); back.add(dc);
+  [["LAN", -90], ["PC", -68], ["HANDSET", 90], ["DC 5V", 68]].forEach(function (q) { back.add(at(text(q[0], 16, 3.4, { color: "#d9dde1", weight: "700" }), q[1], 32, 0.05)); });
+  back.add(at(label(["KD-210 DESK PHONE", "PoE 802.3af CLASS 2 · DC 5V 1A", "S/N: " + COVERED], { w: 58, h: 16, marks: true, bg: "#eceae4" }), 0, 162, 0.05));
+  /* the stand: a plate from high on the back down to the desk behind */
+  kit.updateMatrixWorld(true);
+  const A = slab.localToWorld(new THREE.Vector3(0, 132, -T)), B = new THREE.Vector3(0, 2.5, A.z - A.y * 0.62), AB = A.clone().sub(B);
+  const st = rbox(58, AB.length(), 5, 3, black); st.position.copy(A.clone().add(B).multiplyScalar(0.5)); st.position.z -= 2; st.rotation.x = Math.atan2(AB.z, AB.y); kit.add(st);
+  /* cords from the LAN and PC ports, back along the desk (outside the phone's own group, so the view frames the phone) */
+  if (o.lan) { const p = plugInto(lanJ, rj45Plug({ standard: "T568B", boot: 0x2f5fb4, jacket: 0x2f5fb4 })); cableFrom(g, p, [[94, 3.05, -150], [104, 3.05, -290]], { straight: 14 }); }
+  if (o.pc) { const p = plugInto(pcJ, rj45Plug({ standard: "T568B", boot: CORD, jacket: CORD })); cableFrom(g, p, [[70, 3.05, -140], [76, 3.05, -280]], { straight: 14 }); }
+  /* the coiled cord from the handset's bottom to its jack */
+  const a = slab.localToWorld(new THREE.Vector3(-W / 2 + 38, 18, 24)), b = slab.localToWorld(new THREE.Vector3(-90, 22, -T - 4));
+  const base = new THREE.CatmullRomCurve3([a, new THREE.Vector3(a.x - 34, 10, a.z + 30), new THREE.Vector3(-150, 8, 0), new THREE.Vector3(-118, 10, -50), b]);
+  const pts = [], N = 900, Lc = base.getLength(), turns = Lc / 5.2;
+  for (let i = 0; i <= N; i++) {
+    const t = i / N, p0 = base.getPointAt(t), tan = base.getTangentAt(t).normalize(), nrm = new THREE.Vector3(0, 1, 0).cross(tan).normalize(), bin = tan.clone().cross(nrm).normalize(), ang = t * turns * Math.PI * 2, r = t < 0.04 || t > 0.96 ? 0 : 5;
+    pts.push(p0.clone().addScaledVector(nrm, Math.cos(ang) * r).addScaledVector(bin, Math.sin(ang) * r));
+  }
+  g.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), N * 2, 1.5, 8, false), black));
+  named(kit, "device:Desk phone", { type: "phone", model: "KD-210" });
+  return named(g, "device:Desk phone", { type: "phone", model: "KD-210", w: 240, h: 160, d: 200 });
 }
