@@ -395,7 +395,7 @@ async function drive(plantName) {
     await go("#/device/b1i03s1");
     ok(!!(await p.$('#about a[href="#/building/1/idf/03"]')) && !(await p.$('#about a[href="#/idf/03"]')), "b1i03s1: its \"Where\" doesn't lead to Building 1's IDF-03");
     ok(!!(await p.$('#trail a[href="#/building/1/idf/03"]')), "b1i03s1: its trail doesn't lead to Building 1's IDF-03");
-    await typeCmd("show interfaces status"); ok(/Te0\/1\s+KD-B1-DIST\s+connected\s+trunk/.test(await termText()), "b1i03s1: its uplink isn't shown as a trunk to the distribution switch");
+    await typeCmd("show interfaces status"); ok(/Gi0\/1\s+KD-B1-DIST Te0\/7\s+connected\s+trunk/.test(await termText()), "b1i03s1: its uplink (an MSW-1100's Gi0/1) isn't shown as a trunk to the distribution switch's Te0/7");
     await go("#/vulns/KD-V-00030"); const lk4 = await p.$('#fact a[href="#/device/b1i01s1"]');
     ok(!!lk4 && /Fa0\/1/.test(await p.textContent("#fact")), "KD-V-00030: the finding's switch and port aren't shown and linked");
     if (lk4) { await lk4.click(); await p.waitForTimeout(300); ok(/IDF-01 switch 1/.test(await p.textContent("#pane-title")) && /Building 1/.test(await p.textContent("#trail")), "KD-V-00030: the link didn't open Building 1's IDF-01 switch 1"); }
