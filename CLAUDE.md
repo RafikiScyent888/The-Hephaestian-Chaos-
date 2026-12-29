@@ -254,7 +254,10 @@ Copied from E4 (`main` at db1fa24). Changes for this lab are marked "The Hephaes
 - the Linux server's dates come from the network (`net.date`, `net.setupAt`);
 - `date` is a command;
 - the path for a service is judged by its protocol and port;
-- `sw.uptimeFixed` holds a device's uptime against the sync.
+- `sw.uptimeFixed` holds a device's uptime against the sync;
+- `show interfaces status` cuts a port's name at 18 characters and leaves a space before the status, as a switch prints it. E4's
+  column was 19 with no space, so a name of 19 or more ran into the status. E4's own names are all shorter: its whole unit suite gives
+  the same results with this change.
 
 Without those settings the engine behaves exactly as E4's.
 
@@ -306,7 +309,10 @@ shown to fail on a planted fault first.
     allow its own data-centre network and drop another tenant's, core 1's four OSPF neighbours and its floating static, the satellite
     kit's and router's models with exactly their ports, lights and cables, Building 2's cable map with only the two runs of Building 1's,
     the chair's tile.
-  - 36 plants (nine for Building 1: its route gone, its diagram's boxes dead, a device's trail saying Building 2, its nav mark, a tenant's
+  - every label in both buildings' diagrams inside its own box with 6px to spare, Easier reading off and on (measured once the fonts
+    have loaded); every port in use on IDF-01's page shown Connected.
+  - 39 plants (three for the fixes below: Building 1's middle column and Building 2's closet boxes put back to their old widths, and
+    the engine's old 19-character name column; nine for Building 1: its route gone, its diagram's boxes dead, a device's trail saying Building 2, its nav mark, a tenant's
     rules not shown, the satellite kit's model gone, its router dark, Building 1's cables in Building 2's map, a device's building
     always 2; five for the closets' security gear: the section gone, the picker's swap dead, the recorder's wrong LAN lit, a reader
     left off the controller, the PTZ camera uncabled); before them 22, each changing one served file (eight for the models: plugged-in ports unlit, a model missing, a port lit off by one, a
@@ -359,5 +365,13 @@ Faults found by the checks and fixed before going live:
   same pattern on a finding's "Plugged into" and a closet switch's "Where"; a link that ended a sentence on a closet's page is its
   own `p.cta`. Building 2's focusable listing of the production firewall's rules had a paragraph flush under it, touched by its ring
   (1.16:1): whatever follows a `pre.cfg` starts 14px below it.
+- slice 3: with Easier reading on, the diagram's labels take its wider letter and word spacing, and the satellite edge router's
+  address ran onto its box's edge (1.10:1, found by the press sweep). Building 1's middle column is 264 wide (was 240), its tenants'
+  switches 220 (the address only), and Building 2's closet boxes 340 (were 330, a pixel short of their padding), centred where they
+  were so no line moves.
+- slice 3, live since slice 2: a door controller's port name ("DOOR B2-DOOR-01 (RDR-01 TO 03)") ran into its status in `show interfaces
+  status` ("(RDconnected"), so Building 2's closet pages showed all 14 door controllers "not seen". The closets' unit test had read the
+  row with `connected\s+52`, which matches inside the run-together text: it now reads the status in its own column (shown failing on the
+  old engine first), and the drive checks IDF-01's page.
 
 The local server used while building was `python3 -m http.server` on 127.0.0.1. The checks serve the repository themselves.

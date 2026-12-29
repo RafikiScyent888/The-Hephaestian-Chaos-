@@ -54,7 +54,11 @@ const PLANTS = {
   "sat-kit-no-model": ["js/kd/view3d.js", 'if (x.kind === "dish") return', "if (false) return"],
   "sat-router-dark": ["js/kd/view3d.js", "KB1.satelliteRouter({ live: up })", "KB1.satelliteRouter({ live: new Set() })"],
   "b2-cables-leak": ["js/panes/b2.js", '&& (R[c.a.dev] === "mdf" || R[c.b.dev] === "mdf")', ""],
-  "b1-device-says-b2": ["js/panes/device.js", "export function buildingOf(x) { return (x && x.building) || 2; }", "export function buildingOf(x) { return 2; }"]
+  "b1-device-says-b2": ["js/panes/device.js", "export function buildingOf(x) { return (x && x.building) || 2; }", "export function buildingOf(x) { return 2; }"],
+  "name-into-status": ["js/net/swcli.js", 'pad(p.desc, 18) + " " + pad(p.shutdown ? "disabled"', 'pad(p.desc, 19) + pad(p.shutdown ? "disabled"'],
+  /* the diagrams' labels with Easier reading on */
+  "b1-boxes-narrow": ["js/panes/b1.js", 'satedge: [368, 252, 264, "Satellite edge router"]', 'satedge: [380, 252, 240, "Satellite edge router"]'],
+  "b2-closet-box-narrow": ["js/panes/b2.js", 'y="760" width="340" height="64"', 'y="760" width="330" height="64"']
 };
 const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".mjs": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".png": "image/png", ".woff2": "font/woff2", ".json": "application/json", ".ico": "image/x-icon" };
 function serve(plant) {
@@ -236,6 +240,10 @@ async function drive(plantName) {
     await go("#/idf/10"); ok(!(await p.$("#phone")), "IDF-10: a desk phone shown where the desks use softphones");
     await go("#/idf/01");
     ok(!(await p.$("#phone")), "IDF-01: a desk phone shown on a production closet");
+    /* every port in use reads Connected (the page reads each from the switch's own status table: a door controller's long name once ran
+       into the status, and the page showed it "not seen") */
+    const states = await p.$$eval("#ports tbody tr", function (rs) { return rs.map(function (r) { return r.lastElementChild.textContent.trim(); }); });
+    ok(states.length > 60 && states.every(function (t) { return t === "Connected"; }), "IDF-01: " + states.filter(function (t) { return t !== "Connected"; }).length + " of " + states.length + " ports in use not shown connected");
     await p.waitForFunction(function () { return window.__m3d && window.__m3d.frames() > 0; }, null, { timeout: 15000 }).catch(function () {});
     ok(await p.evaluate(function () { return window.__m3d && document.querySelector("#line #m3d canvas") ? window.__m3d.frames() : -1; }) > 0, "IDF-01: the line's controller and panel never drew");
     const kit = await p.evaluate(function () { return window.__m3d && window.__m3d.lit ? window.__m3d.lit().sort().join(",") : ""; });
@@ -332,11 +340,25 @@ async function drive(plantName) {
     ok(b1rows.length === 2 && b1rows.every(function (t) { return /KD-B1-CORE[12]/.test(t); }), "Building 2: its cable map has " + b1rows.length + " rows with Building 1's devices, not the two runs");
     await go("#/"); ok(!!(await p.$('a.tile[href="#/building/1"]')), "the chair: Building 1's tile isn't a link to it");
 
+    /* every label in a network diagram sits inside its own box with 6px to spare, so a firewall's edge (4px) or a focused box's (5px)
+       never touches it: Easier reading widens the letter and word spacing in the drawing too (its satellite edge router's address ran
+       onto the box's edge, 1.10:1) */
+    const fits = async function (state) {
+      for (const pane of ["#/building/1", "#/building/2"]) {
+        await go(pane); await p.evaluate(function () { return document.fonts.ready; }); await p.waitForTimeout(150);   /* measured in the face it's read in */
+        const over = await p.evaluate(function () { return [].concat.apply([], Array.from(document.querySelectorAll("svg.net a")).map(function (a) { const r = a.querySelector("rect"); if (!r) return [];
+          const x = +r.getAttribute("x"), w = +r.getAttribute("width");
+          return Array.from(a.querySelectorAll("text")).filter(function (t) { const b = t.getBBox(); return b.x < x + 6 || b.x + b.width > x + w - 6; }).map(function (t) { return t.textContent; }); })); });
+        ok(!over.length, pane + ", Easier reading " + state + ": diagram labels past their box's padding: " + over.join("; "));
+      }
+    };
+    await fits("off");
     /* Easier reading stays on across panes */
     await go("#/"); await p.click("#cwpEasierBtn"); await p.waitForTimeout(150);
     await p.click('[data-nav="vulns"]'); await p.waitForTimeout(250);
     ok(await p.evaluate(function () { return localStorage.getItem("cwp-easier-reading") === "on" || /on/.test((document.querySelector("#cwpEasierBtn") || {}).textContent || ""); }), "Easier reading didn't stay on");
     await go("#/soc"); ok(await p.evaluate(function () { return /on/i.test(document.querySelector("#cwpEasierBtn").textContent); }), "Easier reading isn't on after a reload");
+    await fits("on");
   } catch (e) { fails.push("drive stopped: " + e.message.split("\n")[0]); }
   for (const e of new Set(errs)) fails.push("page: " + e);
   await B.close(); srv.close();
